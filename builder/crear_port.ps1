@@ -16,6 +16,9 @@ $PortsZip = 'https://github.com/JhondyDario/greeny-ports/archive/refs/heads/main
 
 # Each port: upstream source at a fixed commit, the ROM it needs (if any) and its SHA-1 without header.
 $Ports = @(
+    @{ Key = 'sm64'; Name = 'Super Mario 64 (sm64ex)'
+       Repo = 'JhondyDario/greeny-sm64'; Commit = '5e42388800b182e5e03fe63584ad3d7c304cd960'
+       Rom = 'Super Mario 64 (USA)'; Ext = '*.z64;*.n64;*.v64'; Sha1 = '9bef1128717f958171a4afac3ed78ee2bb4e86ce'; N64 = $true },
     @{ Key = 'zelda3'; Name = 'The Legend of Zelda: A Link to the Past (zelda3)'
        Repo = 'snesrev/zelda3'; Commit = '45a149d8b4bb8098f53d1009f76e76e7d8b79bbf'
        Rom = 'Zelda: A Link to the Past (USA)'; Ext = '*.sfc;*.smc'; Sha1 = '6d4f10a8b10e10dbe624cb23cf03b88bb8252973' },
@@ -98,10 +101,24 @@ if ($Port.Rom) {
     Say (T "[2/5] Elige tu ROM: $($Port.Rom)..." "[2/5] Pick your ROM: $($Port.Rom)...") 'Cyan'
     $dialog = New-Object System.Windows.Forms.OpenFileDialog
     $dialog.Title = $Port.Rom
-    $dialog.Filter = "SNES ROM ($($Port.Ext))|$($Port.Ext)|" + (T 'Todos los archivos' 'All files') + ' (*.*)|*.*'
+    $kind = if ($Port.N64) { 'N64 ROM' } else { 'SNES ROM' }
+    $dialog.Filter = "$kind ($($Port.Ext))|$($Port.Ext)|" + (T 'Todos los archivos' 'All files') + ' (*.*)|*.*'
     if ($dialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) { Fail (T 'No elegiste ninguna ROM.' 'No ROM was chosen.') }
     $rom = [System.IO.File]::ReadAllBytes($dialog.FileName)
-    if ($rom.Length % 1024 -eq 512) {                                         # some dumps carry a 512-byte copier header
+    if ($Port.N64) {
+        # the same N64 ROM comes in three byte orders; the build needs .z64 (big endian): 80 37 12 40
+        if ($rom.Length -lt 4 -or $rom.Length % 4 -ne 0) { Fail (T 'Ese archivo no parece una ROM de Nintendo 64.' "That file doesn't look like a Nintendo 64 ROM.") }
+        $head = '{0:X2}{1:X2}{2:X2}{3:X2}' -f $rom[0], $rom[1], $rom[2], $rom[3]
+        if ($head -eq '37804012') {        # .v64: every 2 bytes swapped
+            for ($i = 0; $i -lt $rom.Length; $i += 2) { $t = $rom[$i]; $rom[$i] = $rom[$i + 1]; $rom[$i + 1] = $t }
+        } elseif ($head -eq '40123780') {  # .n64: every 4 bytes reversed
+            for ($i = 0; $i -lt $rom.Length; $i += 4) {
+                $a = $rom[$i]; $b = $rom[$i + 1]
+                $rom[$i] = $rom[$i + 3]; $rom[$i + 1] = $rom[$i + 2]; $rom[$i + 2] = $b; $rom[$i + 3] = $a
+            }
+        } elseif ($head -ne '80371240') { Fail (T 'Ese archivo no parece una ROM de Nintendo 64.' "That file doesn't look like a Nintendo 64 ROM.") }
+    }
+    if (-not $Port.N64 -and $rom.Length % 1024 -eq 512) {                      # some SNES dumps carry a 512-byte copier header
         $bare = New-Object byte[] ($rom.Length - 512)
         [Array]::Copy($rom, 512, $bare, 0, $bare.Length)
         $rom = $bare

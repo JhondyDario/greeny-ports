@@ -9,11 +9,22 @@ happens in the game. Nothing else changes. No game data is included in this repo
 
 | Port | Game | Original project | Needs | Achievements |
 |---|---|---|---|---|
+| [`sm64`](sm64) | Super Mario 64 | [sm64pc/sm64ex](https://github.com/sm64pc/sm64ex), Greeny fork: [greeny-sm64](https://github.com/JhondyDario/greeny-sm64) | Your own ROM (USA) | 46 |
 | [`zelda3`](zelda3) | The Legend of Zelda: A Link to the Past | [snesrev/zelda3](https://github.com/snesrev/zelda3) | Your own ROM (USA) | 31 |
 | [`sm`](sm) | Super Metroid | [snesrev/sm](https://github.com/snesrev/sm) | Your own ROM (Japan/USA) | 33 |
 | [`cavestory`](cavestory) | Cave Story | [nxengine/nxengine-evo](https://github.com/nxengine/nxengine-evo) | Nothing (freeware) | 31 |
 
-Super Mario 64 lives in its own repository: [greeny-sm64](https://github.com/JhondyDario/greeny-sm64).
+Super Mario 64's code lives in its fork, [greeny-sm64](https://github.com/JhondyDario/greeny-sm64); the builder here builds it too.
+
+## Ready to play, no building
+
+From the [latest release](https://github.com/JhondyDario/greeny-ports/releases/latest):
+
+- **Cave Story**: download `Cave Story (Greeny).nro`, copy it to `sdmc:/switch/` and play. It's freeware, everything is inside.
+- **Super Metroid**: download `sm-greeny.zip`, extract it to `sdmc:/switch/`, and put **your own** Super Metroid ROM
+  in `sdmc:/switch/sm/` named `sm.smc`. The port reads the game from that file; nothing from the game is included.
+
+Zelda and Super Mario 64 need the builder below: their game graphics are made from your ROM on your PC.
 
 ## Build it (Windows)
 
