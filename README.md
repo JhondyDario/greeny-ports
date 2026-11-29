@@ -1,0 +1,44 @@
+# Greeny ports
+
+Switch ports of PC decompilations and remakes, with **[Greeny](https://github.com/JhondyDario/Greeny)
+achievements**: pop-ups while you play, the Greeny app, your profile and the website.
+
+Each folder is a small patch on top of the original project (pinned to a fixed commit) that adds
+[`greeny.h`](https://github.com/JhondyDario/Greeny/tree/main/sdk) and one file that tells Greeny what
+happens in the game. Nothing else changes. No game data is included in this repository.
+
+| Port | Game | Original project | Needs | Achievements |
+|---|---|---|---|---|
+| [`zelda3`](zelda3) | The Legend of Zelda: A Link to the Past | [snesrev/zelda3](https://github.com/snesrev/zelda3) | Your own ROM (USA) | 31 |
+| [`sm`](sm) | Super Metroid | [snesrev/sm](https://github.com/snesrev/sm) | Your own ROM (Japan/USA) | 33 |
+| [`cavestory`](cavestory) | Cave Story | [nxengine/nxengine-evo](https://github.com/nxengine/nxengine-evo) | Nothing (freeware) | 28 |
+
+Super Mario 64 lives in its own repository: [greeny-sm64](https://github.com/JhondyDario/greeny-sm64).
+
+## Build it (Windows)
+
+1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and open it once.
+2. Download this repository and double-click **`builder/Crear port.bat`**.
+3. Pick the port. For Zelda and Metroid, pick **your own** ROM: it is checked (SHA-1) and never uploaded.
+4. The first build downloads ~1 GB of tools and takes 10 to 20 minutes.
+5. Copy the folder it makes to `sdmc:/switch/` and open the `.nro` holding **R** while starting a game.
+
+You need Greeny 1.0.3 or newer on the console.
+
+## Build it (Linux / macOS)
+
+```bash
+git clone https://github.com/snesrev/zelda3 && cd zelda3 && git checkout 45a149d8b4bb8098f53d1009f76e76e7d8b79bbf && cd ..
+mkdir -p in out && cp /path/to/your/zelda3.sfc in/rom.sfc
+docker run --rm -v "$PWD/zelda3:/src" -v "$PWD/greeny-ports:/greeny" -v "$PWD/in:/in" -v "$PWD/out:/out" \
+  devkitpro/devkita64 bash /greeny/zelda3/build.sh
+```
+
+Same for `sm` (snesrev/sm at `578f90b3cc49557bb70060ad033bb90b8cf8ac50`) and `cavestory`
+(nxengine/nxengine-evo at `decfe2406e5b640153d0b77d34fc2d5c486ea433`).
+
+## Licenses
+
+The patches follow the license of each original project (zelda3 and sm: MIT; NXEngine-evo: GPL-3.0).
+`greeny.h` and the `greeny_*` files are MIT. Cave Story is freeware by Studio Pixel; the English
+translation is by Aeon Genesis.
