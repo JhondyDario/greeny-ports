@@ -11,7 +11,7 @@ happens in the game. Nothing else changes. No game data is included in this repo
 |---|---|---|---|---|
 | [`zelda3`](zelda3) | The Legend of Zelda: A Link to the Past | [snesrev/zelda3](https://github.com/snesrev/zelda3) | Your own ROM (USA) | 31 |
 | [`sm`](sm) | Super Metroid | [snesrev/sm](https://github.com/snesrev/sm) | Your own ROM (Japan/USA) | 33 |
-| [`cavestory`](cavestory) | Cave Story | [nxengine/nxengine-evo](https://github.com/nxengine/nxengine-evo) | Nothing (freeware) | 28 |
+| [`cavestory`](cavestory) | Cave Story | [nxengine/nxengine-evo](https://github.com/nxengine/nxengine-evo) | Nothing (freeware) | 31 |
 
 Super Mario 64 lives in its own repository: [greeny-sm64](https://github.com/JhondyDario/greeny-sm64).
 
