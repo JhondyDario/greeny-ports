@@ -16,13 +16,13 @@ $PortsZip = 'https://github.com/JhondyDario/greeny-ports/archive/refs/heads/main
 
 # Each port: upstream source at a fixed commit, the ROM it needs (if any) and its SHA-1 without header.
 $Ports = @(
-    @{ Key = 'sm64'; Name = 'Super Mario 64 (sm64ex)'
-       Repo = 'JhondyDario/greeny-sm64'; Commit = '5e42388800b182e5e03fe63584ad3d7c304cd960'
+    @{ Key = 'sm64'; Id = '0500000000000001'; Name = 'Super Mario 64 (sm64ex)'
+       Repo = 'JhondyDario/greeny-sm64'; Commit = '996af47982ba26b3397f935a8497dd17feefaae9'
        Rom = 'Super Mario 64 (USA)'; Ext = '*.z64;*.n64;*.v64'; Sha1 = '9bef1128717f958171a4afac3ed78ee2bb4e86ce'; N64 = $true },
-    @{ Key = 'zelda3'; Name = 'The Legend of Zelda: A Link to the Past (zelda3)'
+    @{ Key = 'zelda3'; Id = '0500000000000002'; Name = 'The Legend of Zelda: A Link to the Past (zelda3)'
        Repo = 'snesrev/zelda3'; Commit = '45a149d8b4bb8098f53d1009f76e76e7d8b79bbf'
        Rom = 'Zelda: A Link to the Past (USA)'; Ext = '*.sfc;*.smc'; Sha1 = '6d4f10a8b10e10dbe624cb23cf03b88bb8252973' },
-    @{ Key = 'sm'; Name = 'Super Metroid (sm)'
+    @{ Key = 'sm'; Id = '0500000000000003'; Name = 'Super Metroid (sm)'
        Repo = 'snesrev/sm'; Commit = '578f90b3cc49557bb70060ad033bb90b8cf8ac50'
        Rom = 'Super Metroid (Japan, USA)'; Ext = '*.sfc;*.smc'; Sha1 = 'da957f0d63d14cb441d215462904c4fa8519c613' },
     @{ Key = 'cavestory'; Name = 'Cave Story (NXEngine-evo)'
@@ -135,6 +135,28 @@ if ($Port.Rom) {
 } else {
     Say (T '[2/5] Este juego es gratuito (freeware): no hace falta ROM.' '[2/5] This game is freeware: no ROM needed.') 'Cyan'
 }
+
+# ---------- the game's cover from the Greeny catalog, as the homebrew menu icon (optional) ----------
+function Get-Icon($id, $file) {
+    try {
+        $api = 'https://mlwzlirkjgpyyldbtoci.supabase.co'
+        $key = 'sb_publishable_r4Y8LjTEzu7A2Z9ecr2hEw_Jr-OT8RC'   # public by design (the website uses it too)
+        $row = Invoke-RestMethod -Uri "$api/rest/v1/games?select=cover_path&title_id=eq.$id" -Headers @{ apikey = $key } -UseBasicParsing
+        if (-not $row -or -not $row[0].cover_path) { return }
+        $tmp = Join-Path $Work 'cover.tmp'
+        Invoke-WebRequest -Uri "$api/storage/v1/object/public/covers/$($row[0].cover_path)" -OutFile $tmp -UseBasicParsing
+        Add-Type -AssemblyName System.Drawing
+        $src = [System.Drawing.Image]::FromFile($tmp)
+        $bmp = New-Object System.Drawing.Bitmap 256, 256
+        $g = [System.Drawing.Graphics]::FromImage($bmp)
+        $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+        $g.DrawImage($src, 0, 0, 256, 256)
+        $bmp.Save($file, [System.Drawing.Imaging.ImageFormat]::Jpeg)
+        $g.Dispose(); $bmp.Dispose(); $src.Dispose()
+        Remove-Item $tmp -ErrorAction SilentlyContinue
+    } catch { }   # without the cover the port keeps its default icon
+}
+if ($Port.Id) { Get-Icon $Port.Id (Join-Path $In 'icon.jpg') }
 
 # ---------- 3. Source code ----------
 Say (T '[3/5] Bajando el código...' '[3/5] Downloading the source code...') 'Cyan'

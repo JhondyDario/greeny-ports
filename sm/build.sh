@@ -9,6 +9,8 @@ set -euo pipefail
 cd /src
 git apply --whitespace=nowarn /greeny/sm/greeny.patch
 cd src/platform/switch
+# the cover from the Greeny catalog as the homebrew menu icon, when the builder found it
+[ -f /in/icon.jpg ] && cp /in/icon.jpg icon.jpg
 make -j"$(nproc)"
 mkdir -p /out/sm
 cp sm.nro sm.ini /out/sm/

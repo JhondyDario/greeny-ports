@@ -9,6 +9,8 @@
 set -euo pipefail
 cd /src
 cp /in/rom.sfc baserom.us.z64
+# the cover from the Greeny catalog as the homebrew menu icon, when the builder found it
+[ -f /in/icon.jpg ] && cp /in/icon.jpg nx_icon.jpg
 make TARGET_SWITCH=1 -j"$(nproc)"
 rm -f baserom.us.z64
 mkdir -p /out/sm64

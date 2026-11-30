@@ -20,6 +20,8 @@ if [ "${GREENY_TEST_NO_ROM:-0}" != "1" ]; then
 fi
 
 cd src/platform/switch
+# the cover from the Greeny catalog as the homebrew menu icon, when the builder found it
+[ -f /in/icon.jpg ] && cp /in/icon.jpg icon.jpg
 make -j"$(nproc)"
 mkdir -p /out/zelda3
 cp zelda3.nro zelda3.ini /out/zelda3/
