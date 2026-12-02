@@ -29,7 +29,7 @@ Zelda and Super Mario 64 need the builder below: their game graphics are made fr
 ## Build it (Windows)
 
 1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and open it once.
-2. Download this repository and double-click **`builder/Crear port.bat`**.
+2. Download this repository and double-click **`builder/Build port.bat`**.
 3. Pick the port. For Zelda and Metroid, pick **your own** ROM: it is checked (SHA-1) and never uploaded.
 4. The first build downloads ~1 GB of tools and takes 10 to 20 minutes.
 5. Copy the folder it makes to `sdmc:/switch/` and open the `.nro` holding **R** while starting a game.

@@ -1,5 +1,5 @@
 # Greeny - port builder (Switch ports with Greeny achievements)
-# Started by "Crear port.bat". Needs Docker Desktop. Ports that need a game ROM use YOUR OWN copy:
+# Started by "Build port.bat". Needs Docker Desktop. Ports that need a game ROM use YOUR OWN copy:
 # nothing from the game is downloaded or uploaded, the ROM only stays on your PC.
 
 $ErrorActionPreference = 'Stop'
@@ -69,8 +69,8 @@ $Port = $Ports[$n - 1]
 Say (T '[1/5] Buscando Docker...' '[1/5] Looking for Docker...') 'Cyan'
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
     Start-Process 'https://www.docker.com/products/docker-desktop/'
-    Fail (T "Falta Docker Desktop.`n`nSe abrió su página: instálalo, ábrelo una vez y vuelve a abrir 'Crear port.bat'." `
-            "Docker Desktop is missing.`n`nIts page was opened: install it, open it once and run 'Crear port.bat' again.")
+    Fail (T "Falta Docker Desktop.`n`nSe abrió su página: instálalo, ábrelo una vez y vuelve a abrir 'Build port.bat'." `
+            "Docker Desktop is missing.`n`nIts page was opened: install it, open it once and run 'Build port.bat' again.")
 }
 function Docker-Ready {
     # Windows PowerShell turns a native program's error output into exceptions under 'Stop'
