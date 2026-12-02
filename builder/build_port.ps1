@@ -17,7 +17,7 @@ $PortsZip = 'https://github.com/JhondyDario/greeny-ports/archive/refs/heads/main
 # Each port: upstream source at a fixed commit, the ROM it needs (if any) and its SHA-1 without header.
 $Ports = @(
     @{ Key = 'sm64'; Id = '0500000000000001'; Name = 'Super Mario 64 (sm64ex)'
-       Repo = 'JhondyDario/greeny-sm64'; Commit = '996af47982ba26b3397f935a8497dd17feefaae9'
+       Repo = 'JhondyDario/greeny-sm64'; Commit = '691250395062bb871e6dc1039ecc01a2f601da73'
        Rom = 'Super Mario 64 (USA)'; Ext = '*.z64;*.n64;*.v64'; Sha1 = '9bef1128717f958171a4afac3ed78ee2bb4e86ce'; N64 = $true },
     @{ Key = 'zelda3'; Id = '0500000000000002'; Name = 'The Legend of Zelda: A Link to the Past (zelda3)'
        Repo = 'snesrev/zelda3'; Commit = '45a149d8b4bb8098f53d1009f76e76e7d8b79bbf'
