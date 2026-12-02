@@ -1,0 +1,258 @@
+diff --git a/port/src/main.c b/port/src/main.c
+index c8b959e..f46da5e 100644
+--- a/port/src/main.c
++++ b/port/src/main.c
+@@ -1,5 +1,6 @@
+ #include <stdlib.h>
+ #include <stdio.h>
++#include <string.h>
+ #include <PR/ultratypes.h>
+ #include <PR/ultrasched.h>
+ #include <PR/os_message.h>
+@@ -93,8 +94,28 @@ static void cleanup(void)
+ 	// TODO: actually shut down all subsystems
+ }
+ 
++#ifdef PLATFORM_NSWITCH
++#include <unistd.h>
++// Greeny: a HOME menu forwarder starts the .nro with the working folder at the SD root. The data folder
++// (with your ROM) lives next to the .nro, so go to its folder first.
++static void greenyNroFolder(int argc, const char **argv)
++{
++	if (argc < 1 || !argv[0]) return;
++	char dir[512];
++	snprintf(dir, sizeof(dir), "%s", argv[0]);
++	char *slash = strrchr(dir, '/');
++	if (slash && slash != dir) {
++		*slash = '\0';
++		if (chdir(dir) != 0) { /* keep the current folder */ }
++	}
++}
++#endif
++
+ int main(int argc, const char **argv)
+ {
++#ifdef PLATFORM_NSWITCH
++	greenyNroFolder(argc, argv);
++#endif
+ 	sysInitArgs(argc, argv);
+ 
+ 	if (!sysArgCheck("--no-crash-handler")) {
+diff --git a/src/game/greeny.h b/src/game/greeny.h
+new file mode 100644
+index 0000000..0ad009f
+--- /dev/null
++++ b/src/game/greeny.h
+@@ -0,0 +1,115 @@
++/*
++ * Greeny SDK: achievements for homebrew games and ports on Nintendo Switch.
++ * https://github.com/JhondyDario/Greeny
++ *
++ * MIT License. Copyright (c) 2026 Jhondy. See LICENSE next to this file.
++ *
++ * One file, no dependencies besides the C standard library.
++ *
++ * Your game does not decide the achievements: it only reports what happens (stats and events).
++ * Which achievements exist, their names, points and pictures live in Greeny's catalog, like the ones
++ * for retail games. That way they can be tuned without rebuilding your game.
++ *
++ * Usage:
++ *     #define GREENY_IMPLEMENTATION      // in ONE .c file of your project
++ *     #include "greeny.h"
++ *
++ *     greeny_begin("0500000000000001");  // the id Greeny gives your game
++ *     greeny_stat("stars", 70);          // current value of a stat
++ *     greeny_event("bowser_1");          // something happened (adds 1)
++ *     greeny_add("coins_total", 5);      // adds N (coins, enemies...)
++ *     greeny_end();                      // when the game closes
++ *
++ * Without Greeny installed, all of this does nothing and never fails.
++ */
++#ifndef GREENY_SDK_H
++#define GREENY_SDK_H
++
++#include <stdbool.h>
++#include <stdint.h>
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++#define GREENY_SDK_VERSION 1
++
++/* Starts the session. `port_id`: 16 hex digits assigned by Greeny (they start with 05).
++ * Returns false if Greeny is not installed (then the other calls do nothing). */
++bool greeny_begin(const char *port_id);
++
++/* CURRENT value of a stat: stars, coins, lives... Call it when it changes and, when a save file is
++ * loaded, with every value from the save (so what the player already had counts as "already had",
++ * without points). Use this one, not greeny_event, for everything that lives in the save file.
++ * `name`: lowercase letters, digits and _ (1 to 31 characters). */
++void greeny_stat(const char *name, uint32_t value);
++
++/* Something that happens in the session and is not in the save file: adds 1 to that stat. */
++void greeny_event(const char *name);
++
++/* Like greeny_event, but adds `amount` (for example 5 coins at once). 0 does nothing. */
++void greeny_add(const char *name, uint32_t amount);
++
++/* Ends the session (when going back to the homebrew menu). */
++void greeny_end(void);
++
++#ifdef __cplusplus
++}
++#endif
++
++#ifdef GREENY_IMPLEMENTATION
++#include <stdio.h>
++#include <string.h>
++#include <sys/stat.h>
++
++#ifndef GREENY_ROOT /* only for tests on PC */
++#define GREENY_ROOT "sdmc:/config/greeny"
++#endif
++#define GREENY__DIR GREENY_ROOT
++#define GREENY__INBOX GREENY__DIR "/sdk"
++
++static char greeny__file[256];
++static bool greeny__on;
++
++static bool greeny__valid(const char *s, size_t max) {
++    size_t n = 0;
++    for (; s && s[n]; n++)
++        if (!((s[n] >= 'a' && s[n] <= 'z') || (s[n] >= '0' && s[n] <= '9') || s[n] == '_')) return false;
++    return n > 0 && n <= max;
++}
++
++static void greeny__write(const char *verb, const char *name, uint32_t value) {
++    if (!greeny__on || !greeny__valid(name, 31)) return;
++    /* one whole line (64 bytes max) written at once, and the file is closed right away:
++     * Greeny only reads a file it could rename, so it never sees half a line */
++    char line[64];
++    int n = snprintf(line, sizeof(line), "%s %s %lu\n", verb, name, (unsigned long)value);
++    if (n <= 0 || n >= (int)sizeof(line)) return;
++    FILE *f = fopen(greeny__file, "a");
++    if (!f) return;
++    fwrite(line, 1, (size_t)n, f);
++    fclose(f);
++}
++
++bool greeny_begin(const char *port_id) {
++    struct stat st;
++    greeny__on = false;
++    if (!port_id || strlen(port_id) != 16 || stat(GREENY__DIR, &st) != 0) return false; /* no Greeny: nothing */
++    for (int i = 0; i < 16; i++) {
++        char c = port_id[i];
++        if (!((c >= '0' && c <= '9') || (c >= 'A' && c <= 'F') || (c >= 'a' && c <= 'f'))) return false;
++    }
++    mkdir(GREENY__INBOX, 0777);
++    snprintf(greeny__file, sizeof(greeny__file), GREENY__INBOX "/%.16s.txt", port_id);
++    greeny__on = true;
++    greeny__write("begin", "session", GREENY_SDK_VERSION);
++    return true;
++}
++
++void greeny_stat(const char *name, uint32_t value) { greeny__write("set", name, value); }
++void greeny_event(const char *name) { greeny__write("add", name, 1); }
++void greeny_add(const char *name, uint32_t amount) { if (amount) greeny__write("add", name, amount); }
++void greeny_end(void) { greeny__write("end", "session", 0); greeny__on = false; }
++#endif /* GREENY_IMPLEMENTATION */
++
++#endif /* GREENY_SDK_H */
+diff --git a/src/game/greeny_pd.c b/src/game/greeny_pd.c
+new file mode 100644
+index 0000000..288cd3c
+--- /dev/null
++++ b/src/game/greeny_pd.c
+@@ -0,0 +1,72 @@
++// Greeny achievements for Perfect Dark: reports the save file progress through the Greeny SDK.
++// The achievements themselves (names, points, pictures) live in Greeny's catalog, id 0500000000000007.
++#define GREENY_IMPLEMENTATION
++#include "greeny.h"
++
++#include <ultra64.h>
++#include "constants.h"
++#include "bss.h"
++#include "game/training.h"
++#include "types.h"
++
++#define GREENY_PD_STATS 32
++static bool g_GreenyStarted;
++static u32 g_GreenyLast[GREENY_PD_STATS];
++static bool g_GreenyKnown[GREENY_PD_STATS];
++
++static void greenyPdStat(s32 slot, const char *name, u32 value)
++{
++	if (slot < 0 || slot >= GREENY_PD_STATS || (g_GreenyKnown[slot] && g_GreenyLast[slot] == value)) {
++		return;
++	}
++	g_GreenyKnown[slot] = true;
++	g_GreenyLast[slot] = value;
++	greeny_stat(name, value);
++}
++
++// called every frame from lvTick; reads the loaded save file twice a second
++void greenyPdTick(void)
++{
++	static s32 frames;
++	static const char *names[NUM_SOLOSTAGES] = {
++		"m_defection", "m_investigation", "m_extraction", "m_villa", "m_chicago", "m_g5", "m_infiltration",
++		"m_rescue", "m_escape", "m_airbase", "m_airforceone", "m_crashsite", "m_pelagic", "m_deepsea",
++		"m_defense", "m_attackship", "m_skedarruins", "m_mbr", "m_maiansos", "m_war", "m_duel",
++	};
++	s32 s, w, sa = 0, pa = 0, bronze = 0, gold = 0, coop = 0;
++
++	if (!g_GreenyStarted) {
++		g_GreenyStarted = true;
++		greeny_begin("0500000000000007");
++	}
++	if (++frames < 30) {
++		return;
++	}
++	frames = 0;
++	if (g_GameFile.name[0] == '\0') {
++		return; // no agent file loaded yet
++	}
++
++	for (s = 0; s < NUM_SOLOSTAGES; s++) {
++		// best difficulty with a time: 0 none, 1 Agent, 2 Special Agent, 3 Perfect Agent
++		u32 best = g_GameFile.besttimes[s][2] ? 3 : g_GameFile.besttimes[s][1] ? 2 : g_GameFile.besttimes[s][0] ? 1 : 0;
++		greenyPdStat(s, names[s], best);
++		if (s < 17 && best >= 2) sa++;
++		if (s < 17 && best >= 3) pa++;
++	}
++	greenyPdStat(21, "missions_sa", sa); // the 17 story missions
++	greenyPdStat(22, "missions_pa", pa);
++
++	for (w = 0; w < 32; w++) {
++		u8 score = ciGetFiringRangeScore(w); // 0 none, 1 bronze, 2 silver, 3 gold
++		if (score >= 1) bronze++;
++		if (score >= 3) gold++;
++	}
++	greenyPdStat(23, "range_medals", bronze);
++	greenyPdStat(24, "range_gold", gold);
++
++	for (s = 0; s < 3; s++) {
++		coop += g_GameFile.coopcompletions[s] ? 1 : 0;
++	}
++	greenyPdStat(25, "coop", coop);
++}
+diff --git a/src/game/lv.c b/src/game/lv.c
+index 8db23f1..7b1845b 100644
+--- a/src/game/lv.c
++++ b/src/game/lv.c
+@@ -1,4 +1,5 @@
+ #include <ultra64.h>
++void greenyPdTick(void);
+ #include "constants.h"
+ #include "bss.h"
+ #include "data.h"
+@@ -2070,6 +2071,8 @@ void lvTick(void)
+ 	s32 j;
+ 	s32 i;
+ 
++	greenyPdTick(); // Greeny achievements
++
+ 	lvCheckPauseStateChanged();
+ 
+ #if VERSION >= VERSION_NTSC_1_0

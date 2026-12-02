@@ -16,6 +16,7 @@ happens in the game. Nothing else changes. No game data is included in this repo
 | [`mania`](mania) | Sonic Mania | [RSDKModding/Sonic-Mania-Decompilation](https://github.com/RSDKModding/Sonic-Mania-Decompilation) | `Data.rsdk` from your own copy | 32 |
 | [`celeste`](celeste) | Celeste Classic | [lemon32767/ccleste](https://github.com/lemon32767/ccleste) | Nothing (included) | 32 |
 | [`pinball`](pinball) | 3D Pinball: Space Cadet | [k4zmu2a/SpaceCadetPinball](https://github.com/k4zmu2a/SpaceCadetPinball), Switch fork [averne/SpaceCadetPinball-NX](https://github.com/averne/SpaceCadetPinball-NX) | The game files from your own copy | 32 |
+| [`perfectdark`](perfectdark) | Perfect Dark | [fgsfds/perfect_dark](https://github.com/fgsfdsfgs/perfect_dark) | Your own ROM (NTSC final) | 31 |
 
 Super Mario 64's code lives in its fork, [greeny-sm64](https://github.com/JhondyDario/greeny-sm64); the builder here builds it too.
 
@@ -31,6 +32,8 @@ From the [latest release](https://github.com/JhondyDario/greeny-ports/releases/l
 - **3D Pinball: Space Cadet**: download `pinball-greeny.zip`, extract it to `sdmc:/switch/`, and copy the files of
   **your own** copy of the game (`PINBALL.DAT`, `PINBALL.MID`, the `SOUND*.WAV` files, or `CADET.DAT` from Full Tilt!)
   into `sdmc:/switch/pinball/`.
+- **Perfect Dark**: download `perfectdark-greeny.zip`, extract it to `sdmc:/switch/`, and put **your own** ROM
+  (NTSC final) in `sdmc:/switch/perfectdark/data/` named `pd.ntsc-final.z64`. The ROM is read when you play.
 - **Super Metroid**: download `sm-greeny.zip`, extract it to `sdmc:/switch/`, and put **your own** Super Metroid ROM
   in `sdmc:/switch/sm/` named `sm.smc`. The port reads the game from that file; nothing from the game is included.
 
@@ -49,6 +52,7 @@ sdmc:/switch/cavestory/cavestory.nro
 sdmc:/switch/sonicmania/sonicmania.nro  + mods/, Data.rsdk
 sdmc:/switch/celeste/celeste.nro        + data/
 sdmc:/switch/pinball/pinball.nro        + PINBALL.DAT and the sounds
+sdmc:/switch/perfectdark/perfectdark.nro + data/pd.ntsc-final.z64
 ```
 
 Some HOME menu forwarders (like Sphaira's) cut the path at the first space, so a name like `Cave Story (Greeny).nro`
@@ -83,11 +87,12 @@ Same for `sm` (snesrev/sm at `578f90b3cc49557bb70060ad033bb90b8cf8ac50`), `caves
 (RSDKModding/Sonic-Mania-Decompilation at `9dc699428420d752af9767bdb13f585ee0881bc0`; its `build.sh` fetches the
 RSDKv5 engine at the commit the project pins, and needs no game files) and `celeste` (lemon32767/ccleste at
 `261d96f15af430b8111abc7a5250229246654f52`) and `pinball` (averne/SpaceCadetPinball-NX at
-`f1d12eeb920732a336f7f16a8db68a228c1684d3`, no game files needed to build).
+`f1d12eeb920732a336f7f16a8db68a228c1684d3`, no game files needed to build) and `perfectdark` (fgsfdsfgs/perfect_dark
+at `a4b58e6dd14d5842d588e9841efa8bceb8b86fc3`, no ROM needed to build).
 
 ## Licenses
 
-The patches follow the license of each original project (zelda3, sm and SpaceCadetPinball: MIT; NXEngine-evo: GPL-3.0;
+The patches follow the license of each original project (zelda3, sm, SpaceCadetPinball and perfect_dark: MIT; NXEngine-evo: GPL-3.0;
 Sonic Mania and RSDKv5 decompilations: their own non-commercial license, see each project). ccleste declares no
 license; Celeste Classic is by Maddy Thorson and Noel Berry, and all credit for the game is theirs.
 `greeny.h` and the `greeny_*` files are MIT. Cave Story is freeware by Studio Pixel; the English
