@@ -4,6 +4,8 @@
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'   # Invoke-WebRequest is very slow with the progress bar
+# Windows PowerShell 5.1 starts with old TLS versions that GitHub and the Greeny catalog refuse: TLS 1.2 from the start
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 Add-Type -AssemblyName System.Windows.Forms
 
 $es = (Get-Culture).TwoLetterISOLanguageName -eq 'es'
@@ -154,7 +156,10 @@ function Get-Icon($id, $file) {
         $bmp.Save($file, [System.Drawing.Imaging.ImageFormat]::Jpeg)
         $g.Dispose(); $bmp.Dispose(); $src.Dispose()
         Remove-Item $tmp -ErrorAction SilentlyContinue
-    } catch { }   # without the cover the port keeps its default icon
+        Say (T '      Carátula del catálogo lista.' '      Catalog cover ready.') 'Green'
+    } catch {   # without the cover the port keeps its default icon
+        Say (T '      No se pudo bajar la carátula: el port usará su icono de siempre.' "      Couldn't get the cover: the port keeps its default icon.") 'Yellow'
+    }
 }
 if ($Port.Id) { Get-Icon $Port.Id (Join-Path $In 'icon.jpg') }
 

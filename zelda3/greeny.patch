@@ -220,7 +220,7 @@ index 0000000..7e289bb
 +  g_sent = true;
 +}
 diff --git a/src/main.c b/src/main.c
-index 2b42744..81680b9 100644
+index 2b42744..fbdb1b2 100644
 --- a/src/main.c
 +++ b/src/main.c
 @@ -25,6 +25,10 @@
@@ -234,7 +234,42 @@ index 2b42744..81680b9 100644
  #include "audio.h"
  
  static bool g_run_without_emu = 0;
-@@ -288,6 +292,7 @@ int main(int argc, char** argv) {
+@@ -276,8 +280,34 @@ static const struct RendererFuncs kSdlRendererFuncs  = {
+ 
+ void OpenGLRenderer_Create(struct RendererFuncs *funcs, bool use_opengl_es);
+ 
++#ifdef __SWITCH__
++// Greeny: a forwarder (an icon on the HOME menu) starts the .nro with the working folder at the SD root,
++// and some pass the .nro path again as an argument. Go to the .nro's own folder, where the .ini, the
++// assets and the ROM live, and drop .nro arguments so they are not taken as the ROM.
++static void GreenyNroFolder(int *argc, char ***argv) {
++  if (*argc >= 1 && (*argv)[0]) {
++    char dir[512];
++    snprintf(dir, sizeof(dir), "%s", (*argv)[0]);
++    char *slash = strrchr(dir, '/');
++    if (slash && slash != dir) {
++      *slash = 0;
++      if (chdir(dir) != 0) { /* keep the current folder */ }
++    }
++  }
++  while (*argc >= 2) {
++    size_t n = strlen((*argv)[1]);
++    if (n < 4 || strcmp((*argv)[1] + n - 4, ".nro") != 0) break;
++    (*argv)[1] = (*argv)[0];
++    (*argc)--, (*argv)++;
++  }
++}
++#endif
++
+ #undef main
+ int main(int argc, char** argv) {
++#ifdef __SWITCH__
++  GreenyNroFolder(&argc, &argv);
++#endif
+   argc--, argv++;
+   const char *config_file = NULL;
+   if (argc >= 2 && strcmp(argv[0], "--config") == 0) {
+@@ -288,6 +318,7 @@ int main(int argc, char** argv) {
    }
    ParseConfigFile(config_file);
    LoadAssets();
@@ -242,7 +277,7 @@ index 2b42744..81680b9 100644
    LoadLinkGraphics();
  
    ZeldaInitialize();
-@@ -460,6 +465,7 @@ int main(int argc, char** argv) {
+@@ -460,6 +491,7 @@ int main(int argc, char** argv) {
      SDL_LockMutex(g_audio_mutex);
      bool is_replay = ZeldaRunFrame(inputs);
      SDL_UnlockMutex(g_audio_mutex);
@@ -250,7 +285,7 @@ index 2b42744..81680b9 100644
  
      frameCtr++;
  
-@@ -498,6 +504,7 @@ int main(int argc, char** argv) {
+@@ -498,6 +530,7 @@ int main(int argc, char** argv) {
    if (g_config.autosave)
      HandleCommand(kKeys_Save + 0, true);
  

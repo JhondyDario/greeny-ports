@@ -244,7 +244,7 @@ index 0000000..06a56f5
 +  g_sent = true;
 +}
 diff --git a/src/main.c b/src/main.c
-index 64ececa..2ddd08d 100644
+index 64ececa..04e6a03 100644
 --- a/src/main.c
 +++ b/src/main.c
 @@ -4,6 +4,10 @@
@@ -258,7 +258,44 @@ index 64ececa..2ddd08d 100644
  #ifdef _WIN32
  #include "platform/win32/volume_control.h"
  #include <direct.h>
-@@ -329,6 +333,7 @@ int main(int argc, char** argv) {
+@@ -311,10 +315,36 @@ static const struct RendererFuncs kSdlRendererFuncs = {
+ 
+ 
+ 
++#ifdef __SWITCH__
++// Greeny: a forwarder (an icon on the HOME menu) starts the .nro with the working folder at the SD root,
++// and some pass the .nro path again as an argument. Go to the .nro's own folder, where the .ini, the
++// assets and the ROM live, and drop .nro arguments so they are not taken as the ROM.
++static void GreenyNroFolder(int *argc, char ***argv) {
++  if (*argc >= 1 && (*argv)[0]) {
++    char dir[512];
++    snprintf(dir, sizeof(dir), "%s", (*argv)[0]);
++    char *slash = strrchr(dir, '/');
++    if (slash && slash != dir) {
++      *slash = 0;
++      if (chdir(dir) != 0) { /* keep the current folder */ }
++    }
++  }
++  while (*argc >= 2) {
++    size_t n = strlen((*argv)[1]);
++    if (n < 4 || strcmp((*argv)[1] + n - 4, ".nro") != 0) break;
++    (*argv)[1] = (*argv)[0];
++    (*argc)--, (*argv)++;
++  }
++}
++#endif
++
+ #undef main
+ int main(int argc, char** argv) {
+ #ifdef __SWITCH__
+   SwitchImpl_Init();
++#endif
++#ifdef __SWITCH__
++  GreenyNroFolder(&argc, &argv);
+ #endif
+   argc--, argv++;
+   const char *config_file = NULL;
+@@ -329,6 +359,7 @@ int main(int argc, char** argv) {
      argc -= 1, argv += 1;
    }
    ParseConfigFile(config_file);
@@ -266,7 +303,7 @@ index 64ececa..2ddd08d 100644
  
    g_snes_width = (g_config.extended_aspect_ratio * 2 + 256);
    g_snes_height = 240;// (g_config.extend_y ? 240 : 224);
-@@ -508,6 +513,7 @@ int main(int argc, char** argv) {
+@@ -508,6 +539,7 @@ int main(int argc, char** argv) {
      inputs |= g_gamepad_buttons;
  
      uint8 is_replay = RtlRunFrame(inputs);
@@ -274,7 +311,7 @@ index 64ececa..2ddd08d 100644
  
      frameCtr++;
      g_snes->disableRender = (g_turbo ^ (is_replay & g_replay_turbo)) && (frameCtr & (g_turbo ? 0xf : 0x7f)) != 0;
-@@ -564,6 +570,7 @@ int main(int argc, char** argv) {
+@@ -564,6 +596,7 @@ int main(int argc, char** argv) {
  #endif
  
    SDL_DestroyWindow(window);
