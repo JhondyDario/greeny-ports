@@ -14,6 +14,7 @@ happens in the game. Nothing else changes. No game data is included in this repo
 | [`sm`](sm) | Super Metroid | [snesrev/sm](https://github.com/snesrev/sm) | Your own ROM (Japan/USA) | 33 |
 | [`cavestory`](cavestory) | Cave Story | [nxengine/nxengine-evo](https://github.com/nxengine/nxengine-evo) | Nothing (freeware) | 31 |
 | [`mania`](mania) | Sonic Mania | [RSDKModding/Sonic-Mania-Decompilation](https://github.com/RSDKModding/Sonic-Mania-Decompilation) | `Data.rsdk` from your own copy | 32 |
+| [`celeste`](celeste) | Celeste Classic | [lemon32767/ccleste](https://github.com/lemon32767/ccleste) | Nothing (included) | 32 |
 
 Super Mario 64's code lives in its fork, [greeny-sm64](https://github.com/JhondyDario/greeny-sm64); the builder here builds it too.
 
@@ -25,6 +26,7 @@ From the [latest release](https://github.com/JhondyDario/greeny-ports/releases/l
 - **Sonic Mania**: download `sonicmania-greeny.zip`, extract it to `sdmc:/switch/`, and copy the `Data.rsdk` file
   from **your own** copy of the game (PC, or your own Switch copy) into `sdmc:/switch/sonicmania/`. Built without the
   Plus content (Encore, Mighty, Ray), as the decompilation authors ask for public builds.
+- **Celeste Classic**: download `celeste-greeny.zip`, extract it to `sdmc:/switch/` and play. Everything is inside.
 - **Super Metroid**: download `sm-greeny.zip`, extract it to `sdmc:/switch/`, and put **your own** Super Metroid ROM
   in `sdmc:/switch/sm/` named `sm.smc`. The port reads the game from that file; nothing from the game is included.
 
@@ -41,6 +43,7 @@ sdmc:/switch/zelda3/zelda3.nro          + zelda3.ini, zelda3_assets.dat
 sdmc:/switch/sm/sm.nro                  + sm.ini, sm.smc
 sdmc:/switch/cavestory/cavestory.nro
 sdmc:/switch/sonicmania/sonicmania.nro  + mods/, Data.rsdk
+sdmc:/switch/celeste/celeste.nro        + data/
 ```
 
 Some HOME menu forwarders (like Sphaira's) cut the path at the first space, so a name like `Cave Story (Greeny).nro`
@@ -73,11 +76,13 @@ docker run --rm -v "$PWD/zelda3:/src" -v "$PWD/greeny-ports:/greeny" -v "$PWD/in
 Same for `sm` (snesrev/sm at `578f90b3cc49557bb70060ad033bb90b8cf8ac50`), `cavestory`
 (nxengine/nxengine-evo at `decfe2406e5b640153d0b77d34fc2d5c486ea433`) and `mania`
 (RSDKModding/Sonic-Mania-Decompilation at `9dc699428420d752af9767bdb13f585ee0881bc0`; its `build.sh` fetches the
-RSDKv5 engine at the commit the project pins, and needs no game files).
+RSDKv5 engine at the commit the project pins, and needs no game files) and `celeste` (lemon32767/ccleste at
+`261d96f15af430b8111abc7a5250229246654f52`).
 
 ## Licenses
 
 The patches follow the license of each original project (zelda3 and sm: MIT; NXEngine-evo: GPL-3.0;
-Sonic Mania and RSDKv5 decompilations: their own non-commercial license, see each project).
+Sonic Mania and RSDKv5 decompilations: their own non-commercial license, see each project). ccleste declares no
+license; Celeste Classic is by Maddy Thorson and Noel Berry, and all credit for the game is theirs.
 `greeny.h` and the `greeny_*` files are MIT. Cave Story is freeware by Studio Pixel; the English
 translation is by Aeon Genesis.

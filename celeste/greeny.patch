@@ -1,0 +1,322 @@
+diff --git a/Makefile.switch b/Makefile.switch
+new file mode 100644
+index 0000000..a3f7c5b
+--- /dev/null
++++ b/Makefile.switch
+@@ -0,0 +1,34 @@
++# Nintendo Switch build (Greeny). Needs devkitPro with switch-sdl2 and switch-sdl2_mixer.
++#   make -f Makefile.switch          -> celeste.nro
++ifeq ($(strip $(DEVKITPRO)),)
++$(error "Please set DEVKITPRO in your environment.")
++endif
++
++PORTLIBS  := $(DEVKITPRO)/portlibs/switch
++PATH      := $(DEVKITPRO)/devkitA64/bin:$(DEVKITPRO)/tools/bin:$(PORTLIBS)/bin:$(PATH)
++CC        := aarch64-none-elf-gcc
++PKGCONFIG := $(PORTLIBS)/bin/aarch64-none-elf-pkg-config
++ARCH      := -march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE
++CFLAGS    := -O2 -Wall -ffunction-sections $(ARCH) -D__SWITCH__ -DGREENY -I$(DEVKITPRO)/libnx/include \
++             $(shell $(PKGCONFIG) --cflags SDL2_mixer)
++LDFLAGS   := -specs=$(DEVKITPRO)/libnx/switch.specs $(ARCH) -L$(DEVKITPRO)/libnx/lib \
++             $(shell $(PKGCONFIG) --libs --static SDL2_mixer) -lnx -lm
++
++APP_TITLE  := Celeste Classic
++APP_AUTHOR := Maddy Thorson, Noel Berry, ccleste and Greeny
++APP_VERSION:= 1.0
++ICON       ?= icon.jpg
++
++all: celeste.nro
++
++celeste.elf: sdl12main.c celeste.c greeny_celeste.c celeste.h greeny_celeste.h greeny.h sdl20compat.inc.c
++	$(CC) $(CFLAGS) sdl12main.c celeste.c greeny_celeste.c -o $@ $(LDFLAGS)
++
++celeste.nacp:
++	nacptool --create "$(APP_TITLE)" "$(APP_AUTHOR)" "$(APP_VERSION)" $@
++
++celeste.nro: celeste.elf celeste.nacp
++	elf2nro celeste.elf $@ --nacp=celeste.nacp $(if $(wildcard $(ICON)),--icon=$(ICON),)
++
++clean:
++	$(RM) celeste.elf celeste.nacp celeste.nro
+diff --git a/celeste.c b/celeste.c
+index a6107f3..d5ebe31 100644
+--- a/celeste.c
++++ b/celeste.c
+@@ -6,6 +6,9 @@
+ * so _init becomes Celeste_P8_init && music becomes P8music, etc 
+ */
+ 
++#ifdef GREENY
++#include "greeny_celeste.h"
++#endif
+ #include <math.h>
+ #include <string.h>
+ #include <stdlib.h>
+@@ -1061,6 +1064,9 @@ static void BALLOON_update(OBJ* this) {
+ 			hit->djump=max_djump;
+ 			this->spr=0;
+ 			this->timer=60;
++#ifdef GREENY
++			greeny_celeste_balloon();
++#endif
+ 		}
+ 	} else if (this->timer>0) {
+ 		this->timer-=1;
+@@ -1492,6 +1498,9 @@ static void FLAG_draw(OBJ* this) {
+ 		P8sfx(55);
+ 		sfx_timer=30;
+ 		this->show=true;
++#ifdef GREENY
++		greeny_celeste_summit(this->score, deaths, minutes*60+seconds); /* reached the summit flag */
++#endif
+ 	}
+ }
+ 
+@@ -1679,6 +1688,13 @@ static void load_room(int x, int y) {
+ /////////////////////
+ 
+ void Celeste_P8_update() {
++#ifdef GREENY
++	{ /* Greeny achievements: where you are, strawberries, deaths and the double dash */
++		int berries = 0;
++		for (int i = 0; i < FRUIT_COUNT; i++) berries += got_fruit[i];
++		greeny_celeste_frame(level_index(), is_title(), berries, deaths, max_djump);
++	}
++#endif
+ 	frames=((frames+1)%30);
+ 	if (frames==0 && level_index()<30) {
+ 		seconds=((seconds+1)%60);
+diff --git a/greeny.h b/greeny.h
+new file mode 100644
+index 0000000..0ad009f
+--- /dev/null
++++ b/greeny.h
+@@ -0,0 +1,115 @@
++/*
++ * Greeny SDK: achievements for homebrew games and ports on Nintendo Switch.
++ * https://github.com/JhondyDario/Greeny
++ *
++ * MIT License. Copyright (c) 2026 Jhondy. See LICENSE next to this file.
++ *
++ * One file, no dependencies besides the C standard library.
++ *
++ * Your game does not decide the achievements: it only reports what happens (stats and events).
++ * Which achievements exist, their names, points and pictures live in Greeny's catalog, like the ones
++ * for retail games. That way they can be tuned without rebuilding your game.
++ *
++ * Usage:
++ *     #define GREENY_IMPLEMENTATION      // in ONE .c file of your project
++ *     #include "greeny.h"
++ *
++ *     greeny_begin("0500000000000001");  // the id Greeny gives your game
++ *     greeny_stat("stars", 70);          // current value of a stat
++ *     greeny_event("bowser_1");          // something happened (adds 1)
++ *     greeny_add("coins_total", 5);      // adds N (coins, enemies...)
++ *     greeny_end();                      // when the game closes
++ *
++ * Without Greeny installed, all of this does nothing and never fails.
++ */
++#ifndef GREENY_SDK_H
++#define GREENY_SDK_H
++
++#include <stdbool.h>
++#include <stdint.h>
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++#define GREENY_SDK_VERSION 1
++
++/* Starts the session. `port_id`: 16 hex digits assigned by Greeny (they start with 05).
++ * Returns false if Greeny is not installed (then the other calls do nothing). */
++bool greeny_begin(const char *port_id);
++
++/* CURRENT value of a stat: stars, coins, lives... Call it when it changes and, when a save file is
++ * loaded, with every value from the save (so what the player already had counts as "already had",
++ * without points). Use this one, not greeny_event, for everything that lives in the save file.
++ * `name`: lowercase letters, digits and _ (1 to 31 characters). */
++void greeny_stat(const char *name, uint32_t value);
++
++/* Something that happens in the session and is not in the save file: adds 1 to that stat. */
++void greeny_event(const char *name);
++
++/* Like greeny_event, but adds `amount` (for example 5 coins at once). 0 does nothing. */
++void greeny_add(const char *name, uint32_t amount);
++
++/* Ends the session (when going back to the homebrew menu). */
++void greeny_end(void);
++
++#ifdef __cplusplus
++}
++#endif
++
++#ifdef GREENY_IMPLEMENTATION
++#include <stdio.h>
++#include <string.h>
++#include <sys/stat.h>
++
++#ifndef GREENY_ROOT /* only for tests on PC */
++#define GREENY_ROOT "sdmc:/config/greeny"
++#endif
++#define GREENY__DIR GREENY_ROOT
++#define GREENY__INBOX GREENY__DIR "/sdk"
++
++static char greeny__file[256];
++static bool greeny__on;
++
++static bool greeny__valid(const char *s, size_t max) {
++    size_t n = 0;
++    for (; s && s[n]; n++)
++        if (!((s[n] >= 'a' && s[n] <= 'z') || (s[n] >= '0' && s[n] <= '9') || s[n] == '_')) return false;
++    return n > 0 && n <= max;
++}
++
++static void greeny__write(const char *verb, const char *name, uint32_t value) {
++    if (!greeny__on || !greeny__valid(name, 31)) return;
++    /* one whole line (64 bytes max) written at once, and the file is closed right away:
++     * Greeny only reads a file it could rename, so it never sees half a line */
++    char line[64];
++    int n = snprintf(line, sizeof(line), "%s %s %lu\n", verb, name, (unsigned long)value);
++    if (n <= 0 || n >= (int)sizeof(line)) return;
++    FILE *f = fopen(greeny__file, "a");
++    if (!f) return;
++    fwrite(line, 1, (size_t)n, f);
++    fclose(f);
++}
++
++bool greeny_begin(const char *port_id) {
++    struct stat st;
++    greeny__on = false;
++    if (!port_id || strlen(port_id) != 16 || stat(GREENY__DIR, &st) != 0) return false; /* no Greeny: nothing */
++    for (int i = 0; i < 16; i++) {
++        char c = port_id[i];
++        if (!((c >= '0' && c <= '9') || (c >= 'A' && c <= 'F') || (c >= 'a' && c <= 'f'))) return false;
++    }
++    mkdir(GREENY__INBOX, 0777);
++    snprintf(greeny__file, sizeof(greeny__file), GREENY__INBOX "/%.16s.txt", port_id);
++    greeny__on = true;
++    greeny__write("begin", "session", GREENY_SDK_VERSION);
++    return true;
++}
++
++void greeny_stat(const char *name, uint32_t value) { greeny__write("set", name, value); }
++void greeny_event(const char *name) { greeny__write("add", name, 1); }
++void greeny_add(const char *name, uint32_t amount) { if (amount) greeny__write("add", name, amount); }
++void greeny_end(void) { greeny__write("end", "session", 0); greeny__on = false; }
++#endif /* GREENY_IMPLEMENTATION */
++
++#endif /* GREENY_SDK_H */
+diff --git a/greeny_celeste.c b/greeny_celeste.c
+new file mode 100644
+index 0000000..ae4d711
+--- /dev/null
++++ b/greeny_celeste.c
+@@ -0,0 +1,43 @@
++/* Greeny achievements for Celeste Classic (ccleste): reports the climb through the Greeny SDK.
++ * The achievements themselves (names, points, pictures) live in Greeny's catalog, id 050000000000000A.
++ * The PICO-8 game has no save file: everything is about the current run. */
++#define GREENY_IMPLEMENTATION
++#include "greeny.h"
++#include "greeny_celeste.h"
++
++static bool started;
++static int last_level = -1, last_berries = -1, last_dash = -1, last_deaths;
++
++static void start(void) {
++	if (!started) {
++		started = true;
++		greeny_begin("050000000000000A");
++	}
++}
++
++void greeny_celeste_frame(int level, bool title, int berries, int deaths, int max_djump) {
++	start();
++	if (title) { last_deaths = 0; return; }
++	if (level != last_level) { last_level = level; greeny_stat("level", (uint32_t)level); } /* 0 = 100m ... 29 = 3000m, 30 = summit */
++	if (berries != last_berries) { last_berries = berries; greeny_stat("berries", (uint32_t)berries); }
++	if (max_djump != last_dash) { last_dash = max_djump; greeny_stat("double_dash", max_djump >= 2 ? 1 : 0); }
++	if (deaths > last_deaths) greeny_add("deaths", (uint32_t)(deaths - last_deaths));
++	last_deaths = deaths; /* a new run starts again at 0 */
++}
++
++void greeny_celeste_balloon(void) {
++	start();
++	greeny_event("balloon");
++}
++
++void greeny_celeste_summit(int berries, int deaths, int seconds) {
++	start();
++	greeny_event("summit");
++	if (berries >= 18) greeny_event("summit_all_berries");
++	if (deaths == 0) greeny_event("summit_no_deaths");
++	if (deaths < 10) greeny_event("summit_under_10_deaths");
++	if (seconds < 60 * 60) greeny_event("summit_under_60min");
++	if (seconds < 30 * 60) greeny_event("summit_under_30min");
++	if (seconds < 20 * 60) greeny_event("summit_under_20min");
++	if (seconds < 15 * 60) greeny_event("summit_under_15min");
++}
+diff --git a/greeny_celeste.h b/greeny_celeste.h
+new file mode 100644
+index 0000000..ef5e5ba
+--- /dev/null
++++ b/greeny_celeste.h
+@@ -0,0 +1,8 @@
++/* Greeny achievements for Celeste Classic (see greeny_celeste.c). */
++#ifndef GREENY_CELESTE_H
++#define GREENY_CELESTE_H
++#include <stdbool.h>
++void greeny_celeste_frame(int level, bool title, int berries, int deaths, int max_djump);
++void greeny_celeste_balloon(void);
++void greeny_celeste_summit(int berries, int deaths, int seconds);
++#endif
+diff --git a/sdl12main.c b/sdl12main.c
+index db6d76d..c8c30de 100644
+--- a/sdl12main.c
++++ b/sdl12main.c
+@@ -271,7 +271,26 @@ static Uint8 *n3ds_get_fake_key_state(int *numkeys) {
+ }
+ #endif
+ 
++#ifdef __SWITCH__
++#include <unistd.h>
++/* Greeny: a HOME menu forwarder starts the .nro with the working folder at the SD root. The game data
++ * (the "data" folder) lives next to the .nro, so go to its folder first. */
++static void switch_nro_folder(int argc, char** argv) {
++	if (argc < 1 || !argv[0]) return;
++	char dir[512];
++	snprintf(dir, sizeof dir, "%s", argv[0]);
++	char* slash = strrchr(dir, '/');
++	if (slash && slash != dir) {
++		*slash = 0;
++		if (chdir(dir) != 0) { /* keep the current folder */ }
++	}
++}
++#endif
++
+ int main(int argc, char** argv) {
++#ifdef __SWITCH__
++	switch_nro_folder(argc, argv);
++#endif
+ 	SDL_CHECK(SDL_Init(SDL_INIT_AUDIO | SDL_INIT_VIDEO) == 0);
+ #if SDL_MAJOR_VERSION >= 2
+ 	SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER);
+@@ -991,10 +1010,18 @@ static struct mapping controller_mappings[30] = {
+ 	{SDL_CONTROLLER_BUTTON_A,          4}, //jump
+ 	{SDL_CONTROLLER_BUTTON_B,          5}, //dash
+ 
++#ifdef __SWITCH__
++	/* Switch (Greeny): no save states (they would make the achievements trivial); - exits, + pauses */
++	{SDL_CONTROLLER_BUTTON_X,             4}, //jump
++	{SDL_CONTROLLER_BUTTON_Y,             5}, //dash
++	{SDL_CONTROLLER_BUTTON_BACK,          PSEUDO_BTN_EXIT}, //exit
++	{SDL_CONTROLLER_BUTTON_START,         PSEUDO_BTN_PAUSE}, //pause
++#else
+ 	{SDL_CONTROLLER_BUTTON_LEFTSHOULDER,  PSEUDO_BTN_SAVE_STATE}, //save
+ 	{SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, PSEUDO_BTN_LOAD_STATE}, //load
+ 	{SDL_CONTROLLER_BUTTON_GUIDE,         PSEUDO_BTN_EXIT}, //exit
+ 	{SDL_CONTROLLER_BUTTON_START,         PSEUDO_BTN_PAUSE}, //pause
++#endif
+ 	{0xff, 0xff}
+ };
+ static const Uint16 stick_deadzone = 32767 / 2; //about half
