@@ -21,7 +21,7 @@ Super Mario 64's code lives in its fork, [greeny-sm64](https://github.com/Jhondy
 
 From the [latest release](https://github.com/JhondyDario/greeny-ports/releases/latest):
 
-- **Cave Story**: download `Cave Story (Greeny).nro`, copy it to `sdmc:/switch/` and play. It's freeware, everything is inside.
+- **Cave Story**: download `cavestory-greeny.zip`, extract it to `sdmc:/switch/` and play. It's freeware, everything is inside.
 - **Sonic Mania**: download `sonicmania-greeny.zip`, extract it to `sdmc:/switch/`, and copy the `Data.rsdk` file
   from **your own** copy of the game (PC, or your own Switch copy) into `sdmc:/switch/sonicmania/`. Built without the
   Plus content (Encore, Mighty, Ray), as the decompilation authors ask for public builds.
@@ -29,6 +29,27 @@ From the [latest release](https://github.com/JhondyDario/greeny-ports/releases/l
   in `sdmc:/switch/sm/` named `sm.smc`. The port reads the game from that file; nothing from the game is included.
 
 Zelda and Super Mario 64 need the builder below: their game graphics are made from your ROM on your PC.
+
+## Folders and file names (important)
+
+Every port goes in **its own folder** inside `sdmc:/switch/`, with its files next to the `.nro`, and the `.nro` name
+has **no spaces or parentheses**:
+
+```
+sdmc:/switch/sm64/sm64.nro
+sdmc:/switch/zelda3/zelda3.nro          + zelda3.ini, zelda3_assets.dat
+sdmc:/switch/sm/sm.nro                  + sm.ini, sm.smc
+sdmc:/switch/cavestory/cavestory.nro
+sdmc:/switch/sonicmania/sonicmania.nro  + mods/, Data.rsdk
+```
+
+Some HOME menu forwarders (like Sphaira's) cut the path at the first space, so a name like `Cave Story (Greeny).nro`
+never starts. The ports also look for their files in their own folder, which a forwarder doesn't set for them.
+If you rename or move a port, delete its forwarder and create it again.
+
+**For new ports:** keep this rule (a lowercase folder and `.nro` with the same name, no spaces), go to the `.nro`'s
+folder at startup (`chdir` to the folder of `argv[0]`), ignore extra `.nro` arguments, and if the game data lives in
+the `.nro`'s romfs, mount it by hand when `romfsInit()` fails (see `cavestory/greeny.patch`).
 
 ## Build it (Windows)
 

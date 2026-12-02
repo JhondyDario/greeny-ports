@@ -235,7 +235,7 @@ index 0000000..1f6300c
 +  g_sent = true;
 +}
 diff --git a/src/main.cpp b/src/main.cpp
-index 017a434..cd6f556 100644
+index 017a434..bde6064 100644
 --- a/src/main.cpp
 +++ b/src/main.cpp
 @@ -28,12 +28,18 @@ using namespace NXE::Graphics;
@@ -265,7 +265,7 @@ index 017a434..cd6f556 100644
  
      if (freezeframe)
      {
-@@ -274,6 +281,40 @@ void InitNewGame(bool with_intro)
+@@ -274,6 +281,41 @@ void InitNewGame(bool with_intro)
    fade.set_full(FADE_OUT);
  }
  
@@ -298,15 +298,16 @@ index 017a434..cd6f556 100644
 +    const char *colon = strstr(p, ":/");  // another device prefix: try it on the SD card
 +    if (colon) { snprintf(path, sizeof(path), "sdmc:%s", colon + 1); if (greenyMountAt(path)) return true; }
 +  }
-+  return greenyMountAt("sdmc:/switch/Cave Story (Greeny).nro")
-+      || greenyMountAt("sdmc:/switch/cavestory/Cave Story (Greeny).nro");
++  return greenyMountAt("sdmc:/switch/cavestory/cavestory.nro")
++      || greenyMountAt("sdmc:/switch/cavestory.nro")
++      || greenyMountAt("sdmc:/switch/Cave Story (Greeny).nro");
 +}
 +#endif
 +
  int main(int argc, char *argv[])
  {
    bool error            = false;
-@@ -292,7 +333,7 @@ int main(int argc, char *argv[])
+@@ -292,7 +334,7 @@ int main(int argc, char *argv[])
  #endif
  
  #if defined(__SWITCH__)
@@ -315,7 +316,7 @@ index 017a434..cd6f556 100644
    {
      std::cerr << "romfsInit() failed" << std::endl;
      return 1;
-@@ -386,6 +427,7 @@ int main(int argc, char *argv[])
+@@ -386,6 +428,7 @@ int main(int argc, char *argv[])
      game.switchstage.eventonentry = 0;
    }
  
@@ -323,7 +324,7 @@ index 017a434..cd6f556 100644
    game.running = true;
    freshstart   = true;
  
-@@ -456,6 +498,7 @@ int main(int argc, char *argv[])
+@@ -456,6 +499,7 @@ int main(int argc, char *argv[])
    }
  
  shutdown:;

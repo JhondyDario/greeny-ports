@@ -14,5 +14,5 @@ cp /in/rom.sfc baserom.us.z64
 make TARGET_SWITCH=1 -j"$(nproc)"
 rm -f baserom.us.z64
 mkdir -p /out/sm64
-cp build/us_nx/sm64.us.f3dex2e.nro "/out/sm64/Super Mario 64 (Greeny).nro"
+cp build/us_nx/sm64.us.f3dex2e.nro /out/sm64/sm64.nro   # no spaces: some HOME menu forwarders cut the path at the first space
 echo "GREENY_BUILD_OK"

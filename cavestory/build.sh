@@ -29,5 +29,5 @@ rm -rf build && mkdir build && cd build
 cmake -DPLATFORM=switch -DCMAKE_BUILD_TYPE=Release .. >/dev/null
 make -j"$(nproc)"
 mkdir -p /out/cavestory
-cp nx.nro "/out/cavestory/Cave Story (Greeny).nro"
+cp nx.nro /out/cavestory/cavestory.nro   # no spaces: some HOME menu forwarders cut the path at the first space
 echo "GREENY_BUILD_OK"
