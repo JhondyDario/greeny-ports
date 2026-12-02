@@ -235,10 +235,10 @@ index 0000000..1f6300c
 +  g_sent = true;
 +}
 diff --git a/src/main.cpp b/src/main.cpp
-index 017a434..8bdaeba 100644
+index 017a434..cd6f556 100644
 --- a/src/main.cpp
 +++ b/src/main.cpp
-@@ -28,6 +28,10 @@ using namespace NXE::Graphics;
+@@ -28,12 +28,18 @@ using namespace NXE::Graphics;
  #include "common/misc.h"
  #include "console.h"
  #include "screeneffect.h"
@@ -249,7 +249,15 @@ index 017a434..8bdaeba 100644
  #include "sound/SoundManager.h"
  #include "Utils/Logger.h"
  using namespace NXE::Utils;
-@@ -142,6 +146,7 @@ static inline void run_tick()
+ 
+ #if defined(__SWITCH__)
+ #include <switch.h>
++#include <cstdio>
++#include <cstring>
+ #include <iostream>
+ #endif
+ 
+@@ -142,6 +148,7 @@ static inline void run_tick()
    if (can_tick)
    {
      game.tick();
@@ -257,7 +265,57 @@ index 017a434..8bdaeba 100644
  
      if (freezeframe)
      {
-@@ -386,6 +391,7 @@ int main(int argc, char *argv[])
+@@ -274,6 +281,40 @@ void InitNewGame(bool with_intro)
+   fade.set_full(FADE_OUT);
+ }
+ 
++#if defined(__SWITCH__)
++// Greeny: the game data lives in the .nro's romfs. romfsInit() only finds it when the .nro path arrives as
++// "sdmc:/..."; some HOME menu forwarders (Sphaira) pass it without "sdmc:", and the game closed at once.
++// Read the romfs offset from the .nro ourselves and mount it from that path.
++static bool greenyMountAt(const char *path)
++{
++  FILE *f = fopen(path, "rb");
++  if (!f) return false;
++  uint32_t nro_size = 0;
++  uint64_t romfs_off = 0, romfs_size = 0;
++  char magic[4] = {0};
++  bool ok = fseek(f, 0x18, SEEK_SET) == 0 && fread(&nro_size, 4, 1, f) == 1 && fseek(f, nro_size, SEEK_SET) == 0
++         && fread(magic, 4, 1, f) == 1 && memcmp(magic, "ASET", 4) == 0 && fseek(f, nro_size + 0x28, SEEK_SET) == 0
++         && fread(&romfs_off, 8, 1, f) == 1 && fread(&romfs_size, 8, 1, f) == 1 && romfs_size > 0;
++  fclose(f);
++  return ok && R_SUCCEEDED(romfsMountFromFsdev(path, (uint64_t)nro_size + romfs_off, "romfs"));
++}
++
++static bool greenyMountOwnRomfs(int argc, char *argv[])
++{
++  char path[768];
++  if (argc >= 1 && argv[0] && argv[0][0])
++  {
++    if (greenyMountAt(argv[0])) return true;
++    const char *p = argv[0];
++    if (p[0] == '/') { snprintf(path, sizeof(path), "sdmc:%s", p); if (greenyMountAt(path)) return true; }
++    const char *colon = strstr(p, ":/");  // another device prefix: try it on the SD card
++    if (colon) { snprintf(path, sizeof(path), "sdmc:%s", colon + 1); if (greenyMountAt(path)) return true; }
++  }
++  return greenyMountAt("sdmc:/switch/Cave Story (Greeny).nro")
++      || greenyMountAt("sdmc:/switch/cavestory/Cave Story (Greeny).nro");
++}
++#endif
++
+ int main(int argc, char *argv[])
+ {
+   bool error            = false;
+@@ -292,7 +333,7 @@ int main(int argc, char *argv[])
+ #endif
+ 
+ #if defined(__SWITCH__)
+-  if (romfsInit() != 0)
++  if (romfsInit() != 0 && !greenyMountOwnRomfs(argc, argv))
+   {
+     std::cerr << "romfsInit() failed" << std::endl;
+     return 1;
+@@ -386,6 +427,7 @@ int main(int argc, char *argv[])
      game.switchstage.eventonentry = 0;
    }
  
@@ -265,7 +323,7 @@ index 017a434..8bdaeba 100644
    game.running = true;
    freshstart   = true;
  
-@@ -456,6 +462,7 @@ int main(int argc, char *argv[])
+@@ -456,6 +498,7 @@ int main(int argc, char *argv[])
    }
  
  shutdown:;
