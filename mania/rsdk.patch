@@ -1,0 +1,53 @@
+diff --git a/RSDKv5/main.cpp b/RSDKv5/main.cpp
+index 6557110..4dab476 100644
+--- a/RSDKv5/main.cpp
++++ b/RSDKv5/main.cpp
+@@ -75,7 +75,34 @@ void android_main(struct android_app *ap)
+     SwappyGL_destroy();
+ }
+ #else
+-int32 main(int32 argc, char *argv[]) { return RSDK_main(argc, argv, (void *)LinkGameLogic); }
++#if RETRO_PLATFORM == RETRO_SWITCH
++#include <string.h>
++#include <unistd.h>
++// Greeny: a HOME menu forwarder starts the .nro with the working folder at the SD root. Data.rsdk and the
++// settings live next to the .nro, so go to its folder first.
++static void GreenyNroFolder(char *path)
++{
++    if (!path)
++        return;
++    char dir[512];
++    strncpy(dir, path, sizeof(dir) - 1);
++    dir[sizeof(dir) - 1] = 0;
++    char *slash = strrchr(dir, '/');
++    if (slash && slash != dir) {
++        *slash = 0;
++        if (chdir(dir) != 0) { /* keep the current folder */
++        }
++    }
++}
++#endif
++int32 main(int32 argc, char *argv[])
++{
++#if RETRO_PLATFORM == RETRO_SWITCH
++    if (argc >= 1)
++        GreenyNroFolder(argv[0]);
++#endif
++    return RSDK_main(argc, argv, (void *)LinkGameLogic);
++}
+ #endif
+ 
+ int32 RSDK_main(int32 argc, char **argv, void *linkLogicPtr)
+diff --git a/platforms/NintendoSwitch.cmake b/platforms/NintendoSwitch.cmake
+index 83f909e..e028c5a 100644
+--- a/platforms/NintendoSwitch.cmake
++++ b/platforms/NintendoSwitch.cmake
+@@ -56,7 +56,7 @@ endif()
+ 
+ add_custom_command(TARGET RetroEngine POST_BUILD
+     COMMAND ${NX_NACPTOOL_EXE} 
+-    --create "${RETRO_NAME}" "SEGA, ES, Rubberduckycooly, stxtic" "${DECOMP_VERSION}"
++    --create "Sonic Mania" "SEGA, ES, Rubberduckycooly, stxtic and Greeny" "${DECOMP_VERSION}"
+     $<TARGET_FILE_DIR:RetroEngine>/details.nacp
+     COMMAND ${NX_ELF2NRO_EXE} 
+     $<TARGET_FILE:RetroEngine>

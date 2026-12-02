@@ -13,6 +13,7 @@ happens in the game. Nothing else changes. No game data is included in this repo
 | [`zelda3`](zelda3) | The Legend of Zelda: A Link to the Past | [snesrev/zelda3](https://github.com/snesrev/zelda3) | Your own ROM (USA) | 31 |
 | [`sm`](sm) | Super Metroid | [snesrev/sm](https://github.com/snesrev/sm) | Your own ROM (Japan/USA) | 33 |
 | [`cavestory`](cavestory) | Cave Story | [nxengine/nxengine-evo](https://github.com/nxengine/nxengine-evo) | Nothing (freeware) | 31 |
+| [`mania`](mania) | Sonic Mania | [RSDKModding/Sonic-Mania-Decompilation](https://github.com/RSDKModding/Sonic-Mania-Decompilation) | `Data.rsdk` from your own copy | 32 |
 
 Super Mario 64's code lives in its fork, [greeny-sm64](https://github.com/JhondyDario/greeny-sm64); the builder here builds it too.
 
@@ -21,6 +22,9 @@ Super Mario 64's code lives in its fork, [greeny-sm64](https://github.com/Jhondy
 From the [latest release](https://github.com/JhondyDario/greeny-ports/releases/latest):
 
 - **Cave Story**: download `Cave Story (Greeny).nro`, copy it to `sdmc:/switch/` and play. It's freeware, everything is inside.
+- **Sonic Mania**: download `sonicmania-greeny.zip`, extract it to `sdmc:/switch/`, and copy the `Data.rsdk` file
+  from **your own** copy of the game (PC, or your own Switch copy) into `sdmc:/switch/sonicmania/`. Built without the
+  Plus content (Encore, Mighty, Ray), as the decompilation authors ask for public builds.
 - **Super Metroid**: download `sm-greeny.zip`, extract it to `sdmc:/switch/`, and put **your own** Super Metroid ROM
   in `sdmc:/switch/sm/` named `sm.smc`. The port reads the game from that file; nothing from the game is included.
 
@@ -45,11 +49,14 @@ docker run --rm -v "$PWD/zelda3:/src" -v "$PWD/greeny-ports:/greeny" -v "$PWD/in
   devkitpro/devkita64 bash /greeny/zelda3/build.sh
 ```
 
-Same for `sm` (snesrev/sm at `578f90b3cc49557bb70060ad033bb90b8cf8ac50`) and `cavestory`
-(nxengine/nxengine-evo at `decfe2406e5b640153d0b77d34fc2d5c486ea433`).
+Same for `sm` (snesrev/sm at `578f90b3cc49557bb70060ad033bb90b8cf8ac50`), `cavestory`
+(nxengine/nxengine-evo at `decfe2406e5b640153d0b77d34fc2d5c486ea433`) and `mania`
+(RSDKModding/Sonic-Mania-Decompilation at `9dc699428420d752af9767bdb13f585ee0881bc0`; its `build.sh` fetches the
+RSDKv5 engine at the commit the project pins, and needs no game files).
 
 ## Licenses
 
-The patches follow the license of each original project (zelda3 and sm: MIT; NXEngine-evo: GPL-3.0).
+The patches follow the license of each original project (zelda3 and sm: MIT; NXEngine-evo: GPL-3.0;
+Sonic Mania and RSDKv5 decompilations: their own non-commercial license, see each project).
 `greeny.h` and the `greeny_*` files are MIT. Cave Story is freeware by Studio Pixel; the English
 translation is by Aeon Genesis.
