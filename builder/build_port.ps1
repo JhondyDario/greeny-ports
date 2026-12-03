@@ -29,7 +29,10 @@ $Ports = @(
        Rom = 'Super Metroid (Japan, USA)'; Ext = '*.sfc;*.smc'; Sha1 = 'da957f0d63d14cb441d215462904c4fa8519c613' },
     @{ Key = 'cavestory'; Name = 'Cave Story (NXEngine-evo)'
        Repo = 'nxengine/nxengine-evo'; Commit = 'decfe2406e5b640153d0b77d34fc2d5c486ea433'
-       Rom = $null }
+       Rom = $null },
+    @{ Key = 'megamanx'; Id = '0500000000000012'; Name = 'Mega Man X (MegaManX-NX)'
+       Repo = 'Thorhax/MegaManX-NX'; Commit = '442fae640cecd9ee5a5a7adaab46245248c0f5da'
+       Rom = 'Mega Man X (USA) (Rev 1)'; Ext = '*.sfc;*.smc'; Sha1 = 'c65216760ba99178100a10d98457cf11496c2097' }
 )
 
 function Say($text, $color = 'Gray') { Write-Host $text -ForegroundColor $color }

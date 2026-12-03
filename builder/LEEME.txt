@@ -3,7 +3,7 @@ Greeny - ports para Nintendo Switch, con logros
 
 Que necesitas
   1. Windows 10 u 11 con Docker Desktop instalado (gratis: https://www.docker.com/products/docker-desktop/).
-  2. Para Zelda: A Link to the Past y Super Metroid, TU PROPIA copia del juego (ROM de SNES). No te la podemos dar.
+  2. Para Zelda: A Link to the Past, Super Metroid y Mega Man X, TU PROPIA copia del juego (ROM de SNES). No te la podemos dar.
      Cave Story es gratuito: no hace falta nada.
   3. Greeny 1.0.3 o mas nuevo en tu Switch.
 
@@ -11,7 +11,7 @@ Como se usa
   1. Doble clic en "Build port.bat" y escribe el numero del port.
   2. Si te la pide, elige tu ROM. Se comprueba que sea la correcta.
   3. Espera: la primera vez baja ~1 GB de herramientas y tarda entre 10 y 20 minutos.
-  4. Sale una carpeta (zelda3, sm o cavestory) aqui mismo. Copiala entera a sdmc:/switch/ en la SD.
+  4. Sale una carpeta (zelda3, sm, megamanx...) aqui mismo. Copiala entera a sdmc:/switch/ en la SD.
   5. Abre el .nro manteniendo R al abrir cualquier juego. Desde el Album no funcionan los logros.
 
 Tu ROM no se sube a ningun sitio: se usa solo en tu PC y se borra de la carpeta de trabajo al terminar.
