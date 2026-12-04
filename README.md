@@ -57,6 +57,10 @@ Some HOME menu forwarders (like Sphaira's) cut the path at the first space, so a
 never starts. The ports also look for their files in their own folder, which a forwarder doesn't set for them.
 If you rename or move a port, delete its forwarder and create it again.
 
+**Album stuck loading while a port is open?** That's Atmosphère, not Greeny: the Album button opens the homebrew
+menu, which can't load while another homebrew is running on top of a game. Hold **R** while tapping the Album to see
+your photos, or close the port first.
+
 **For new ports:** keep this rule (a lowercase folder and `.nro` with the same name, no spaces), go to the `.nro`'s
 folder at startup (`chdir` to the folder of `argv[0]`), ignore extra `.nro` arguments, and if the game data lives in
 the `.nro`'s romfs, mount it by hand when `romfsInit()` fails (see `cavestory/greeny.patch`).
