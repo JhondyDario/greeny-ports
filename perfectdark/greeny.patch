@@ -164,7 +164,7 @@ new file mode 100644
 index 0000000..288cd3c
 --- /dev/null
 +++ b/src/game/greeny_pd.c
-@@ -0,0 +1,72 @@
+@@ -0,0 +1,73 @@
 +// Greeny achievements for Perfect Dark: reports the save file progress through the Greeny SDK.
 +// The achievements themselves (names, points, pictures) live in Greeny's catalog, id 0500000000000007.
 +#define GREENY_IMPLEMENTATION
@@ -233,7 +233,8 @@ index 0000000..288cd3c
 +	greenyPdStat(24, "range_gold", gold);
 +
 +	for (s = 0; s < 3; s++) {
-+		coop += g_GameFile.coopcompletions[s] ? 1 : 0;
++		// one bit per story mission (17): count a difficulty only when the whole story is done in co-op
++		coop += (g_GameFile.coopcompletions[s] | 0xfffe0000) == 0xffffffff ? 1 : 0;
 +	}
 +	greenyPdStat(25, "coop", coop);
 +}
