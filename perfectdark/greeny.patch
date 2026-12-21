@@ -236,7 +236,7 @@ index 0000000..288cd3c
 +		// one bit per story mission (17): count a difficulty only when the whole story is done in co-op
 +		coop += (g_GameFile.coopcompletions[s] | 0xfffe0000) == 0xffffffff ? 1 : 0;
 +	}
-+	greenyPdStat(25, "coop", coop);
++	greenyPdStat(25, "coop_story", coop); // renamed: builds before this fix sent "coop" for any co-op mission
 +}
 diff --git a/src/game/lv.c b/src/game/lv.c
 index 8db23f1..7b1845b 100644
