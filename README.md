@@ -34,6 +34,8 @@ From the [latest release](https://github.com/JhondyDario/greeny-ports/releases/l
   (NTSC final) in `sdmc:/switch/perfectdark/data/` named `pd.ntsc-final.z64`. The ROM is read when you play.
 - **Super Metroid**: download `sm-greeny.zip`, extract it to `sdmc:/switch/`, and put **your own** Super Metroid ROM
   in `sdmc:/switch/sm/` named `sm.smc`. The port reads the game from that file; nothing from the game is included.
+- **Doom**: download `doom-greeny.zip`, extract it to `sdmc:/switch/`, and put `doom1.wad` (the free shareware
+  version) or **your own** `doom.wad` in `sdmc:/switch/doom/`, next to `doom.nro`. No game data is included.
 
 Zelda, Super Mario 64 and Mega Man X need the builder below: their game graphics (or, for Mega Man X, the game's
 code) are made from your ROM on your PC.
