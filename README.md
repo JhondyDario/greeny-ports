@@ -17,6 +17,7 @@ happens in the game. Nothing else changes. No game data is included in this repo
 | [`celeste`](celeste) | Celeste Classic | [lemon32767/ccleste](https://github.com/lemon32767/ccleste) | Nothing (included) | 32 |
 | [`megamanx`](megamanx) | Mega Man X | [Thorhax/MegaManX-NX](https://github.com/Thorhax/MegaManX-NX), on [mstan/MegaManXSNESRecomp](https://github.com/mstan/MegaManXSNESRecomp) | Your own ROM (USA, Rev 1) | 31 |
 | [`perfectdark`](perfectdark) | Perfect Dark | [fgsfds/perfect_dark](https://github.com/fgsfdsfgs/perfect_dark) | Your own ROM (NTSC final) | 31 |
+| [`doom`](doom) | Doom | [WinterMute/chocolate-doom](https://github.com/WinterMute/chocolate-doom) (branch `switch-port`), on [Chocolate Doom](https://github.com/chocolate-doom/chocolate-doom) | `doom1.wad` (shareware, free) or your own `doom.wad` | 31 |
 
 Super Mario 64's code lives in its fork, [greeny-sm64](https://github.com/JhondyDario/greeny-sm64); the builder here builds it too.
 

@@ -1,0 +1,396 @@
+diff --git a/src/doom/Makefile.am b/src/doom/Makefile.am
+index 89ca2b4..d0116d5 100644
+--- a/src/doom/Makefile.am
++++ b/src/doom/Makefile.am
+@@ -30,6 +30,7 @@ dstrings.c         dstrings.h   \
+ f_finale.c         f_finale.h   \
+ f_wipe.c           f_wipe.h     \
+ g_game.c           g_game.h     \
++greeny_doom.c      greeny_doom.h greeny.h \
+ hu_lib.c           hu_lib.h     \
+ hu_stuff.c         hu_stuff.h   \
+ info.c             info.h       \
+diff --git a/src/doom/d_main.c b/src/doom/d_main.c
+index 0df96bc..c41d5b4 100644
+--- a/src/doom/d_main.c
++++ b/src/doom/d_main.c
+@@ -75,6 +75,7 @@
+ 
+ 
+ #include "d_main.h"
++#include "greeny_doom.h"
+ 
+ //
+ // D-DoomLoop()
+@@ -1584,6 +1585,7 @@ void D_DoomMain (void)
+     }
+ 
+     I_AtExit(G_CheckDemoStatusAtExit, true);
++    greeny_doom_start();
+ 
+     // Generate the WAD hash table.  Speed things up a bit.
+     W_GenerateHashTable();
+diff --git a/src/doom/g_game.c b/src/doom/g_game.c
+index 40226ff..eaf4168 100644
+--- a/src/doom/g_game.c
++++ b/src/doom/g_game.c
+@@ -72,6 +72,7 @@
+ 
+ 
+ #include "g_game.h"
++#include "greeny_doom.h"
+ 
+ 
+ #define SAVEGAMESIZE	0x2c000
+@@ -1494,6 +1495,8 @@ void G_DoCompleted (void)
+ 		, sizeof(wminfo.plyr[i].frags)); 
+     } 
+  
++    greeny_doom_level_done();
++
+     gamestate = GS_INTERMISSION; 
+     viewactive = false; 
+     automapactive = false; 
+@@ -1745,6 +1748,8 @@ G_InitNew
+     const char *skytexturename;
+     int             i;
+ 
++    greeny_doom_new_game();
++
+     if (paused)
+     {
+ 	paused = false;
+diff --git a/src/doom/greeny.h b/src/doom/greeny.h
+new file mode 100644
+index 0000000..0ad009f
+--- /dev/null
++++ b/src/doom/greeny.h
+@@ -0,0 +1,115 @@
++/*
++ * Greeny SDK: achievements for homebrew games and ports on Nintendo Switch.
++ * https://github.com/JhondyDario/Greeny
++ *
++ * MIT License. Copyright (c) 2026 Jhondy. See LICENSE next to this file.
++ *
++ * One file, no dependencies besides the C standard library.
++ *
++ * Your game does not decide the achievements: it only reports what happens (stats and events).
++ * Which achievements exist, their names, points and pictures live in Greeny's catalog, like the ones
++ * for retail games. That way they can be tuned without rebuilding your game.
++ *
++ * Usage:
++ *     #define GREENY_IMPLEMENTATION      // in ONE .c file of your project
++ *     #include "greeny.h"
++ *
++ *     greeny_begin("0500000000000001");  // the id Greeny gives your game
++ *     greeny_stat("stars", 70);          // current value of a stat
++ *     greeny_event("bowser_1");          // something happened (adds 1)
++ *     greeny_add("coins_total", 5);      // adds N (coins, enemies...)
++ *     greeny_end();                      // when the game closes
++ *
++ * Without Greeny installed, all of this does nothing and never fails.
++ */
++#ifndef GREENY_SDK_H
++#define GREENY_SDK_H
++
++#include <stdbool.h>
++#include <stdint.h>
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++#define GREENY_SDK_VERSION 1
++
++/* Starts the session. `port_id`: 16 hex digits assigned by Greeny (they start with 05).
++ * Returns false if Greeny is not installed (then the other calls do nothing). */
++bool greeny_begin(const char *port_id);
++
++/* CURRENT value of a stat: stars, coins, lives... Call it when it changes and, when a save file is
++ * loaded, with every value from the save (so what the player already had counts as "already had",
++ * without points). Use this one, not greeny_event, for everything that lives in the save file.
++ * `name`: lowercase letters, digits and _ (1 to 31 characters). */
++void greeny_stat(const char *name, uint32_t value);
++
++/* Something that happens in the session and is not in the save file: adds 1 to that stat. */
++void greeny_event(const char *name);
++
++/* Like greeny_event, but adds `amount` (for example 5 coins at once). 0 does nothing. */
++void greeny_add(const char *name, uint32_t amount);
++
++/* Ends the session (when going back to the homebrew menu). */
++void greeny_end(void);
++
++#ifdef __cplusplus
++}
++#endif
++
++#ifdef GREENY_IMPLEMENTATION
++#include <stdio.h>
++#include <string.h>
++#include <sys/stat.h>
++
++#ifndef GREENY_ROOT /* only for tests on PC */
++#define GREENY_ROOT "sdmc:/config/greeny"
++#endif
++#define GREENY__DIR GREENY_ROOT
++#define GREENY__INBOX GREENY__DIR "/sdk"
++
++static char greeny__file[256];
++static bool greeny__on;
++
++static bool greeny__valid(const char *s, size_t max) {
++    size_t n = 0;
++    for (; s && s[n]; n++)
++        if (!((s[n] >= 'a' && s[n] <= 'z') || (s[n] >= '0' && s[n] <= '9') || s[n] == '_')) return false;
++    return n > 0 && n <= max;
++}
++
++static void greeny__write(const char *verb, const char *name, uint32_t value) {
++    if (!greeny__on || !greeny__valid(name, 31)) return;
++    /* one whole line (64 bytes max) written at once, and the file is closed right away:
++     * Greeny only reads a file it could rename, so it never sees half a line */
++    char line[64];
++    int n = snprintf(line, sizeof(line), "%s %s %lu\n", verb, name, (unsigned long)value);
++    if (n <= 0 || n >= (int)sizeof(line)) return;
++    FILE *f = fopen(greeny__file, "a");
++    if (!f) return;
++    fwrite(line, 1, (size_t)n, f);
++    fclose(f);
++}
++
++bool greeny_begin(const char *port_id) {
++    struct stat st;
++    greeny__on = false;
++    if (!port_id || strlen(port_id) != 16 || stat(GREENY__DIR, &st) != 0) return false; /* no Greeny: nothing */
++    for (int i = 0; i < 16; i++) {
++        char c = port_id[i];
++        if (!((c >= '0' && c <= '9') || (c >= 'A' && c <= 'F') || (c >= 'a' && c <= 'f'))) return false;
++    }
++    mkdir(GREENY__INBOX, 0777);
++    snprintf(greeny__file, sizeof(greeny__file), GREENY__INBOX "/%.16s.txt", port_id);
++    greeny__on = true;
++    greeny__write("begin", "session", GREENY_SDK_VERSION);
++    return true;
++}
++
++void greeny_stat(const char *name, uint32_t value) { greeny__write("set", name, value); }
++void greeny_event(const char *name) { greeny__write("add", name, 1); }
++void greeny_add(const char *name, uint32_t amount) { if (amount) greeny__write("add", name, amount); }
++void greeny_end(void) { greeny__write("end", "session", 0); greeny__on = false; }
++#endif /* GREENY_IMPLEMENTATION */
++
++#endif /* GREENY_SDK_H */
+diff --git a/src/doom/greeny_doom.c b/src/doom/greeny_doom.c
+new file mode 100644
+index 0000000..b4f9175
+--- /dev/null
++++ b/src/doom/greeny_doom.c
+@@ -0,0 +1,113 @@
++// Greeny achievements for Chocolate Doom (https://github.com/JhondyDario/Greeny).
++//
++// What the port tells Greeny (all counters keep adding between sessions):
++//   e<E>m<M>       +1 each time that level is finished (map<NN> in Doom II)
++//   e1_done        +1 when Episode 1 is finished (E1M8)
++//   e1_done_uv     +1 when Episode 1 is finished on Ultra-Violence or Nightmare
++//   full_kills     +1 for a level finished with 100% kills
++//   full_secrets   +1 for a level finished with 100% secrets
++//   full_clear     +1 for a level finished with 100% kills, items and secrets
++//   par_time       +1 for a level finished within its par time
++//   kills          +1 for every monster you kill
++//   barons         +1 for every Baron of Hell you kill
++//   secrets        +1 for every secret you find
++//   deaths         +1 every time you die
++// Demos never count. Levels finished in a game where a cheat code was typed don't count either.
++
++#define GREENY_IMPLEMENTATION
++#include "greeny.h"
++#include "greeny_doom.h"
++
++#include <stdio.h>
++#include "doomdef.h"
++#include "doomstat.h"
++#include "d_player.h"
++#include "p_mobj.h"
++#include "i_system.h"
++
++#define GREENY_DOOM_ID "0500000000000011"
++
++static boolean greeny_cheated;
++
++static boolean greeny_live(void)
++{
++    return !demoplayback && !netgame;
++}
++
++static void greeny_doom_stop(void)
++{
++    greeny_end();
++}
++
++void greeny_doom_start(void)
++{
++    if (greeny_begin(GREENY_DOOM_ID))
++        I_AtExit(greeny_doom_stop, true);
++}
++
++void greeny_doom_new_game(void)
++{
++    greeny_cheated = false;
++}
++
++void greeny_doom_cheat(void)
++{
++    greeny_cheated = true;
++}
++
++void greeny_doom_level_done(void)
++{
++    char name[16];
++    player_t *p = &players[consoleplayer];
++
++    if (!greeny_live() || greeny_cheated)
++        return;
++
++    if (gamemode == commercial)
++        snprintf(name, sizeof(name), "map%02d", gamemap);
++    else
++        snprintf(name, sizeof(name), "e%dm%d", gameepisode, gamemap);
++    greeny_event(name);
++
++    if (gamemode != commercial && gameepisode == 1 && gamemap == 8)
++    {
++        greeny_event("e1_done");
++        if (gameskill >= sk_hard)
++            greeny_event("e1_done_uv");
++    }
++
++    if (totalkills > 0 && p->killcount >= totalkills)
++        greeny_event("full_kills");
++    if (totalsecret > 0 && p->secretcount >= totalsecret)
++        greeny_event("full_secrets");
++    if (p->killcount >= totalkills && p->itemcount >= totalitems
++     && p->secretcount >= totalsecret)
++        greeny_event("full_clear");
++    if (wminfo.partime > 0 && leveltime <= wminfo.partime)
++        greeny_event("par_time");
++}
++
++void greeny_doom_kill(struct mobj_s *source, struct mobj_s *target)
++{
++    if (!greeny_live())
++        return;
++
++    if (target->player == &players[consoleplayer])
++    {
++        greeny_event("deaths");
++        return;
++    }
++    if (source && source->player == &players[consoleplayer]
++     && (target->flags & MF_COUNTKILL))
++    {
++        greeny_event("kills");
++        if (target->type == MT_BRUISER)
++            greeny_event("barons");
++    }
++}
++
++void greeny_doom_secret(struct player_s *player)
++{
++    if (greeny_live() && player == &players[consoleplayer])
++        greeny_event("secrets");
++}
+diff --git a/src/doom/greeny_doom.h b/src/doom/greeny_doom.h
+new file mode 100644
+index 0000000..bb1fcd1
+--- /dev/null
++++ b/src/doom/greeny_doom.h
+@@ -0,0 +1,16 @@
++// Greeny achievements for Chocolate Doom (https://github.com/JhondyDario/Greeny).
++// Every function does nothing when Greeny is not installed.
++#ifndef GREENY_DOOM_H
++#define GREENY_DOOM_H
++
++struct mobj_s;
++struct player_s;
++
++void greeny_doom_start(void);          // once, at startup
++void greeny_doom_new_game(void);       // a new game starts (G_InitNew)
++void greeny_doom_cheat(void);          // a cheat code was typed
++void greeny_doom_level_done(void);     // a level was finished (G_DoCompleted)
++void greeny_doom_kill(struct mobj_s *source, struct mobj_s *target);
++void greeny_doom_secret(struct player_s *player);
++
++#endif
+diff --git a/src/doom/p_inter.c b/src/doom/p_inter.c
+index 633408f..ea2f4a5 100644
+--- a/src/doom/p_inter.c
++++ b/src/doom/p_inter.c
+@@ -38,6 +38,7 @@
+ #include "s_sound.h"
+ 
+ #include "p_inter.h"
++#include "greeny_doom.h"
+ 
+ 
+ #define BONUSADD	6
+@@ -694,6 +695,8 @@ P_KillMobj
+ 	// even those caused by other monsters
+ 	players[0].killcount++;
+     }
++
++    greeny_doom_kill(source, target);
+     
+     if (target->player)
+     {
+diff --git a/src/doom/p_spec.c b/src/doom/p_spec.c
+index b5c8fa7..a2df136 100644
+--- a/src/doom/p_spec.c
++++ b/src/doom/p_spec.c
+@@ -36,6 +36,7 @@
+ 
+ #include "r_local.h"
+ #include "p_local.h"
++#include "greeny_doom.h"
+ 
+ #include "g_game.h"
+ 
+@@ -1058,6 +1059,7 @@ void P_PlayerInSpecialSector (player_t* player)
+       case 9:
+ 	// SECRET SECTOR
+ 	player->secretcount++;
++	greeny_doom_secret(player);
+ 	sector->special = 0;
+ 	break;
+ 			
+diff --git a/src/doom/st_stuff.c b/src/doom/st_stuff.c
+index dc72f1e..e42fa6e 100644
+--- a/src/doom/st_stuff.c
++++ b/src/doom/st_stuff.c
+@@ -37,6 +37,7 @@
+ #include "g_game.h"
+ 
+ #include "st_stuff.h"
++#include "greeny_doom.h"
+ #include "st_lib.h"
+ #include "r_local.h"
+ 
+@@ -435,6 +436,18 @@ void ST_refreshBackground(void)
+ 
+ // Respond to keyboard input events,
+ //  intercept cheats.
++
++// Greeny: a game where a cheat code was typed doesn't count for achievements
++// (changing the music or showing your position is fine).
++static int greeny_check_cheat(cheatseq_t *cht, char key, boolean harmless)
++{
++    int r = cht_CheckCheat(cht, key);
++    if (r && !harmless)
++        greeny_doom_cheat();
++    return r;
++}
++#define cht_CheckCheat(c, k) greeny_check_cheat((c), (k), (c) == &cheat_mus || (c) == &cheat_mypos)
++
+ boolean
+ ST_Responder (event_t* ev)
+ {
