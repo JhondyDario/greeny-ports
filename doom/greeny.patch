@@ -322,6 +322,34 @@ index 0000000..bb1fcd1
 +void greeny_doom_secret(struct player_s *player);
 +
 +#endif
+diff --git a/src/doom/m_menu.c b/src/doom/m_menu.c
+index 5b69caa..5d7f147 100644
+--- a/src/doom/m_menu.c
++++ b/src/doom/m_menu.c
+@@ -1409,6 +1409,12 @@ boolean M_Responder (event_t* ev)
+ 
+ #define JOY_BUTTON_MAPPED(x) ((x) >= 0)
+ #define JOY_BUTTON_PRESSED(x) (JOY_BUTTON_MAPPED(x) && (ev->data1 & (1 << (x))) != 0)
++#ifdef __SWITCH__
++        // Switch: A selects and B goes back in the menu (in game, ZR fires).
++        int sw_menu_ok = joybuse, sw_menu_back = joybstrafe;
++#define joybfire sw_menu_ok
++#define joybuse sw_menu_back
++#endif
+ 
+         if (JOY_BUTTON_PRESSED(joybfire))
+         {
+@@ -1456,6 +1462,10 @@ boolean M_Responder (event_t* ev)
+             key = key_menu_activate;
+             joywait = I_GetTime() + 5;
+         }
++#ifdef __SWITCH__
++#undef joybfire
++#undef joybuse
++#endif
+     }
+     else
+     {
 diff --git a/src/doom/p_inter.c b/src/doom/p_inter.c
 index 633408f..ea2f4a5 100644
 --- a/src/doom/p_inter.c
@@ -394,3 +422,68 @@ index dc72f1e..e42fa6e 100644
  boolean
  ST_Responder (event_t* ev)
  {
+diff --git a/src/i_joystick.c b/src/i_joystick.c
+index c160f41..c5de8e1 100644
+--- a/src/i_joystick.c
++++ b/src/i_joystick.c
+@@ -29,6 +29,7 @@
+ #include "i_system.h"
+ 
+ #include "m_config.h"
++#include "m_controls.h"
+ #include "m_misc.h"
+ 
+ // When an axis is within the dead zone, it is set to zero.
+@@ -152,6 +153,44 @@ void I_InitJoystick(void)
+ {
+     int index;
+ 
++#ifdef __SWITCH__
++    // On Switch there is no setup tool to pick a joystick, so joystick_guid stays empty and the
++    // controller never opened. Always use the first controller (handheld or Joy-Con pair) and
++    // force a Switch layout, even over an old chocolate-doom.cfg.
++    // SDL button numbers: A0 B1 X2 Y3 LStick4 RStick5 L6 R7 ZL8 ZR9 Plus10 Minus11.
++    {
++        static const int sw_buttons[NUM_VIRTUAL_BUTTONS] = {
++            9,  // 0 fire        ZR
++            1,  // 1 strafe      B (also "back" in the menu)
++            8,  // 2 run         ZL
++            0,  // 3 use         A (also "select" in the menu)
++            6,  // 4 strafe left  L
++            7,  // 5 strafe right R
++            3,  // 6 prev weapon Y
++            2,  // 7 next weapon X
++            10, // 8 menu        +
++            11, // 9 automap     -
++            4,  // 10 (unused)   left stick press
++        };
++        memcpy(joystick_physical_buttons, sw_buttons, sizeof(sw_buttons));
++        joybfire = 0; joybstrafe = 1; joybspeed = 2; joybuse = 3;
++        joybstrafeleft = 4; joybstraferight = 5;
++        joybprevweapon = 6; joybnextweapon = 7;
++        joybmenu = 8; joybautomap = 9; joybjump = -1;
++        joystick_x_axis = 0; joystick_x_invert = 0;      // left stick: turn
++        joystick_y_axis = 1; joystick_y_invert = 0;      // left stick: forward and back
++        joystick_strafe_axis = 2; joystick_strafe_invert = 0; // right stick: strafe
++        joystick_look_axis = -1;
++        usejoystick = 1;
++    }
++
++    if (SDL_Init(SDL_INIT_JOYSTICK) < 0)
++    {
++        return;
++    }
++
++    index = SDL_NumJoysticks() > 0 ? 0 : -1;
++#else
+     if (!usejoystick || !strcmp(joystick_guid, ""))
+     {
+         return;
+@@ -163,6 +202,7 @@ void I_InitJoystick(void)
+     }
+ 
+     index = DeviceIndex();
++#endif
+ 
+     if (index < 0)
+     {
