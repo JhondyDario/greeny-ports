@@ -1,0 +1,530 @@
+diff --git a/quakespasm/Makefile.nx b/quakespasm/Makefile.nx
+index d0ffd02..44d64d3 100644
+--- a/quakespasm/Makefile.nx
++++ b/quakespasm/Makefile.nx
+@@ -30,7 +30,7 @@ include $(DEVKITPRO)/libnx/switch_rules
+ #     - icon.jpg
+ #     - <libnx folder>/default_icon.jpg
+ #---------------------------------------------------------------------------------
+-APP_TITLE	:=	Quakespasm 0.93.3 NX
++APP_TITLE	:=	Quake
+ APP_AUTHOR	:=	Thorhax
+ APP_VERSION	:=	0.93.3 NX
+ 
+@@ -39,6 +39,7 @@ BUILD		:=	build
+ SOURCES		:=
+ SOURCEFILES	:=\
+ 	Quake/bgmusic.c \
++	Quake/greeny_quake.c \
+ 	Quake/snd_codec.c \
+ 	Quake/snd_flac.c \
+ 	Quake/snd_wave.c \
+diff --git a/quakespasm/Quake/cl_parse.c b/quakespasm/Quake/cl_parse.c
+index 75bacda..bc5b039 100644
+--- a/quakespasm/Quake/cl_parse.c
++++ b/quakespasm/Quake/cl_parse.c
+@@ -23,6 +23,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
+ // cl_parse.c  -- parse a message received from the server
+ 
+ #include "quakedef.h"
++#include "greeny_quake.h"
+ #include "bgmusic.h"
+ 
+ const char *svc_strings[] =
+@@ -272,6 +273,7 @@ void CL_ParseServerInfo (void)
+ // wipe the client_state_t struct
+ //
+ 	CL_ClearState ();
++	greeny_quake_level_start ();
+ 
+ // parse protocol version number
+ 	i = MSG_ReadLong ();
+@@ -754,6 +756,7 @@ void CL_ParseClientdata (void)
+ 	i = MSG_ReadShort ();
+ 	if (cl.stats[STAT_HEALTH] != i)
+ 	{
++		greeny_quake_health (cl.stats[STAT_HEALTH], i);
+ 		cl.stats[STAT_HEALTH] = i;
+ 		Sbar_Changed ();
+ 	}
+@@ -1030,6 +1033,7 @@ void CL_ParseServerMessage (void)
+ 
+ 		case svc_damage:
+ 			V_ParseDamage ();
++			greeny_quake_hurt ();
+ 			break;
+ 
+ 		case svc_serverinfo:
+@@ -1157,6 +1161,7 @@ void CL_ParseServerMessage (void)
+ 
+ 		case svc_foundsecret:
+ 			cl.stats[STAT_SECRETS]++;
++			greeny_quake_secret ();
+ 			break;
+ 
+ 		case svc_updatestat:
+@@ -1182,6 +1187,7 @@ void CL_ParseServerMessage (void)
+ 		case svc_intermission:
+ 			cl.intermission = 1;
+ 			cl.completed_time = cl.time;
++			greeny_quake_level_done ();
+ 			vid.recalc_refdef = true;	// go to full screen
+ 			break;
+ 
+diff --git a/quakespasm/Quake/greeny.h b/quakespasm/Quake/greeny.h
+new file mode 100644
+index 0000000..0ad009f
+--- /dev/null
++++ b/quakespasm/Quake/greeny.h
+@@ -0,0 +1,115 @@
++/*
++ * Greeny SDK: achievements for homebrew games and ports on Nintendo Switch.
++ * https://github.com/JhondyDario/Greeny
++ *
++ * MIT License. Copyright (c) 2026 Jhondy. See LICENSE next to this file.
++ *
++ * One file, no dependencies besides the C standard library.
++ *
++ * Your game does not decide the achievements: it only reports what happens (stats and events).
++ * Which achievements exist, their names, points and pictures live in Greeny's catalog, like the ones
++ * for retail games. That way they can be tuned without rebuilding your game.
++ *
++ * Usage:
++ *     #define GREENY_IMPLEMENTATION      // in ONE .c file of your project
++ *     #include "greeny.h"
++ *
++ *     greeny_begin("0500000000000001");  // the id Greeny gives your game
++ *     greeny_stat("stars", 70);          // current value of a stat
++ *     greeny_event("bowser_1");          // something happened (adds 1)
++ *     greeny_add("coins_total", 5);      // adds N (coins, enemies...)
++ *     greeny_end();                      // when the game closes
++ *
++ * Without Greeny installed, all of this does nothing and never fails.
++ */
++#ifndef GREENY_SDK_H
++#define GREENY_SDK_H
++
++#include <stdbool.h>
++#include <stdint.h>
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++#define GREENY_SDK_VERSION 1
++
++/* Starts the session. `port_id`: 16 hex digits assigned by Greeny (they start with 05).
++ * Returns false if Greeny is not installed (then the other calls do nothing). */
++bool greeny_begin(const char *port_id);
++
++/* CURRENT value of a stat: stars, coins, lives... Call it when it changes and, when a save file is
++ * loaded, with every value from the save (so what the player already had counts as "already had",
++ * without points). Use this one, not greeny_event, for everything that lives in the save file.
++ * `name`: lowercase letters, digits and _ (1 to 31 characters). */
++void greeny_stat(const char *name, uint32_t value);
++
++/* Something that happens in the session and is not in the save file: adds 1 to that stat. */
++void greeny_event(const char *name);
++
++/* Like greeny_event, but adds `amount` (for example 5 coins at once). 0 does nothing. */
++void greeny_add(const char *name, uint32_t amount);
++
++/* Ends the session (when going back to the homebrew menu). */
++void greeny_end(void);
++
++#ifdef __cplusplus
++}
++#endif
++
++#ifdef GREENY_IMPLEMENTATION
++#include <stdio.h>
++#include <string.h>
++#include <sys/stat.h>
++
++#ifndef GREENY_ROOT /* only for tests on PC */
++#define GREENY_ROOT "sdmc:/config/greeny"
++#endif
++#define GREENY__DIR GREENY_ROOT
++#define GREENY__INBOX GREENY__DIR "/sdk"
++
++static char greeny__file[256];
++static bool greeny__on;
++
++static bool greeny__valid(const char *s, size_t max) {
++    size_t n = 0;
++    for (; s && s[n]; n++)
++        if (!((s[n] >= 'a' && s[n] <= 'z') || (s[n] >= '0' && s[n] <= '9') || s[n] == '_')) return false;
++    return n > 0 && n <= max;
++}
++
++static void greeny__write(const char *verb, const char *name, uint32_t value) {
++    if (!greeny__on || !greeny__valid(name, 31)) return;
++    /* one whole line (64 bytes max) written at once, and the file is closed right away:
++     * Greeny only reads a file it could rename, so it never sees half a line */
++    char line[64];
++    int n = snprintf(line, sizeof(line), "%s %s %lu\n", verb, name, (unsigned long)value);
++    if (n <= 0 || n >= (int)sizeof(line)) return;
++    FILE *f = fopen(greeny__file, "a");
++    if (!f) return;
++    fwrite(line, 1, (size_t)n, f);
++    fclose(f);
++}
++
++bool greeny_begin(const char *port_id) {
++    struct stat st;
++    greeny__on = false;
++    if (!port_id || strlen(port_id) != 16 || stat(GREENY__DIR, &st) != 0) return false; /* no Greeny: nothing */
++    for (int i = 0; i < 16; i++) {
++        char c = port_id[i];
++        if (!((c >= '0' && c <= '9') || (c >= 'A' && c <= 'F') || (c >= 'a' && c <= 'f'))) return false;
++    }
++    mkdir(GREENY__INBOX, 0777);
++    snprintf(greeny__file, sizeof(greeny__file), GREENY__INBOX "/%.16s.txt", port_id);
++    greeny__on = true;
++    greeny__write("begin", "session", GREENY_SDK_VERSION);
++    return true;
++}
++
++void greeny_stat(const char *name, uint32_t value) { greeny__write("set", name, value); }
++void greeny_event(const char *name) { greeny__write("add", name, 1); }
++void greeny_add(const char *name, uint32_t amount) { if (amount) greeny__write("add", name, amount); }
++void greeny_end(void) { greeny__write("end", "session", 0); greeny__on = false; }
++#endif /* GREENY_IMPLEMENTATION */
++
++#endif /* GREENY_SDK_H */
+diff --git a/quakespasm/Quake/greeny_quake.c b/quakespasm/Quake/greeny_quake.c
+new file mode 100644
+index 0000000..2c97011
+--- /dev/null
++++ b/quakespasm/Quake/greeny_quake.c
+@@ -0,0 +1,151 @@
++// Greeny achievements for Quakespasm (https://github.com/JhondyDario/Greeny).
++//
++// What the port tells Greeny (all counters keep adding between sessions):
++//   e<E>m<M>        +1 each time that map is finished
++//   e1_done_hard    +1 when E1M7 is finished on Hard or Nightmare
++//   nightmare       +1 for a map finished on Nightmare
++//   full_kills      +1 for a map finished with every monster dead
++//   full_secrets    +1 for a map finished with every secret found
++//   full_clear      +1 for a map finished with both
++//   e1m1_60s        +1 when E1M1 is finished in 60 seconds or less
++//   no_damage       +1 for a map played from start to finish without getting hurt
++//   kills           +1 for every monster you kill
++//   kills_<kind>    the same, by kind: army (grunts), dog, knight, ogre, zombie, wizard (scrags), demon
++//                   (fiends), shambler, boss (Chthon)
++//   kills_axe       +1 for every monster killed holding the axe
++//   kills_quad      +1 for every monster killed with Quad Damage
++//   infight         +1 for every monster killed by another monster
++//   secrets         +1 for every secret you find
++//   deaths          +1 every time you die
++// Only the original game counts (id1, one player). Demos and mods never count, and nothing counts after a
++// cheat until you start a new game.
++
++#define GREENY_IMPLEMENTATION
++#include "greeny.h"
++#include "quakedef.h"
++#include "greeny_quake.h"
++
++#define GREENY_QUAKE_ID "050000000000001D"
++
++static qboolean cheated;
++static qboolean loading;	// a saved game is about to start
++static qboolean hurt;		// got hurt on this map (or it is a saved game: not known)
++
++static qboolean live (void)
++{
++	return !cheated && !cls.demoplayback && sv.active && svs.maxclients == 1
++		&& !q_strcasecmp (COM_SkipPath (com_gamedir), "id1");
++}
++
++void greeny_quake_start (void)
++{
++	if (greeny_begin (GREENY_QUAKE_ID))
++		atexit (greeny_end);
++}
++
++void greeny_quake_new_game (void)
++{
++	cheated = false;
++	loading = false;
++}
++
++void greeny_quake_load_game (void)
++{
++	loading = true;
++}
++
++void greeny_quake_cheat (void)
++{
++	cheated = true;
++}
++
++void greeny_quake_level_start (void)
++{
++	hurt = loading;
++	loading = false;
++}
++
++void greeny_quake_level_done (void)
++{
++	int episode, map;
++	char name[16];
++	qboolean kills, secrets;
++
++	if (!live () || sscanf (sv.name, "e%1dm%1d", &episode, &map) != 2)
++		return;
++
++	q_snprintf (name, sizeof(name), "e%dm%d", episode, map);
++	greeny_event (name);
++
++	if (episode == 1 && map == 7 && current_skill >= 2)
++		greeny_event ("e1_done_hard");
++	if (current_skill >= 3)
++		greeny_event ("nightmare");
++
++	kills = cl.stats[STAT_MONSTERS] >= cl.stats[STAT_TOTALMONSTERS];
++	secrets = cl.stats[STAT_SECRETS] >= cl.stats[STAT_TOTALSECRETS];
++	if (kills && cl.stats[STAT_TOTALMONSTERS] > 0)
++		greeny_event ("full_kills");
++	if (secrets && cl.stats[STAT_TOTALSECRETS] > 0)
++		greeny_event ("full_secrets");
++	if (kills && secrets && cl.stats[STAT_TOTALMONSTERS] > 0 && cl.stats[STAT_TOTALSECRETS] > 0)
++		greeny_event ("full_clear");
++	if (episode == 1 && map == 1 && cl.time <= 60)
++		greeny_event ("e1m1_60s");
++	if (!hurt)
++		greeny_event ("no_damage");
++}
++
++void greeny_quake_killed (edict_t *monster)
++{
++	static const char *const kinds[] = {
++		"army", "dog", "knight", "ogre", "zombie", "wizard", "demon", "shambler", "boss"
++	};
++	const char *classname = PR_GetString (monster->v.classname);
++	edict_t *player = EDICT_NUM (1), *killer = PROG_TO_EDICT (monster->v.enemy);
++	char name[24];
++	size_t i, len;
++
++	if (!live () || strncmp (classname, "monster_", 8) != 0)
++		return;
++	classname += 8;
++
++	// Chthon dies by lightning: nobody holds a weapon there
++	if (killer != player && strcmp (classname, "boss") != 0)
++	{
++		if ((int)killer->v.flags & FL_MONSTER)
++			greeny_event ("infight");
++		return;
++	}
++	greeny_event ("kills");
++	for (i = 0; i < sizeof(kinds) / sizeof(kinds[0]); i++)
++	{
++		len = strlen (kinds[i]);	// "demon1" is the fiend
++		if (!strcmp (classname, kinds[i]) || (!strcmp (kinds[i], "demon") && !strncmp (classname, kinds[i], len)))
++		{
++			q_snprintf (name, sizeof(name), "kills_%s", kinds[i]);
++			greeny_event (name);
++		}
++	}
++	if (killer == player && (int)player->v.weapon == IT_AXE)
++		greeny_event ("kills_axe");
++	if (killer == player && (int)player->v.items & IT_QUAD)
++		greeny_event ("kills_quad");
++}
++
++void greeny_quake_secret (void)
++{
++	if (live ())
++		greeny_event ("secrets");
++}
++
++void greeny_quake_hurt (void)
++{
++	hurt = true;
++}
++
++void greeny_quake_health (int before, int now)
++{
++	if (before > 0 && now <= 0 && live ())
++		greeny_event ("deaths");
++}
+diff --git a/quakespasm/Quake/greeny_quake.h b/quakespasm/Quake/greeny_quake.h
+new file mode 100644
+index 0000000..2aff5a1
+--- /dev/null
++++ b/quakespasm/Quake/greeny_quake.h
+@@ -0,0 +1,17 @@
++// Greeny achievements for Quakespasm (https://github.com/JhondyDario/Greeny).
++// Every function does nothing when Greeny is not installed.
++#ifndef GREENY_QUAKE_H
++#define GREENY_QUAKE_H
++
++void greeny_quake_start (void);			// once, at startup
++void greeny_quake_new_game (void);		// a map was started from the menu or the console
++void greeny_quake_load_game (void);		// a saved game is being loaded
++void greeny_quake_cheat (void);			// a cheat was used
++void greeny_quake_level_start (void);		// the client got a new level (CL_ParseServerInfo)
++void greeny_quake_level_done (void);		// svc_intermission
++void greeny_quake_killed (edict_t *monster);	// the game counted a dead monster
++void greeny_quake_secret (void);		// svc_foundsecret
++void greeny_quake_hurt (void);			// the player took damage
++void greeny_quake_health (int before, int now);	// the player's health changed
++
++#endif
+diff --git a/quakespasm/Quake/host_cmd.c b/quakespasm/Quake/host_cmd.c
+index 70cc0d8..1d9ad50 100644
+--- a/quakespasm/Quake/host_cmd.c
++++ b/quakespasm/Quake/host_cmd.c
+@@ -22,6 +22,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
+ */
+ 
+ #include "quakedef.h"
++#include "greeny_quake.h"
+ #ifndef _WIN32
+ #include <dirent.h>
+ #endif
+@@ -486,6 +487,7 @@ void Host_God_f (void)
+ 
+ 	if (pr_global_struct->deathmatch)
+ 		return;
++	greeny_quake_cheat ();
+ 
+ 	//johnfitz -- allow user to explicitly set god mode to on or off
+ 	switch (Cmd_Argc())
+@@ -531,6 +533,7 @@ void Host_Notarget_f (void)
+ 
+ 	if (pr_global_struct->deathmatch)
+ 		return;
++	greeny_quake_cheat ();
+ 
+ 	//johnfitz -- allow user to explicitly set notarget to on or off
+ 	switch (Cmd_Argc())
+@@ -578,6 +581,7 @@ void Host_Noclip_f (void)
+ 
+ 	if (pr_global_struct->deathmatch)
+ 		return;
++	greeny_quake_cheat ();
+ 
+ 	//johnfitz -- allow user to explicitly set noclip to on or off
+ 	switch (Cmd_Argc())
+@@ -634,6 +638,7 @@ void Host_SetPos_f(void)
+ 	
+ 	if (pr_global_struct->deathmatch)
+ 		return;
++	greeny_quake_cheat ();
+ 	
+ 	if (Cmd_Argc() != 7 && Cmd_Argc() != 4)
+ 	{
+@@ -695,6 +700,7 @@ void Host_Fly_f (void)
+ 
+ 	if (pr_global_struct->deathmatch)
+ 		return;
++	greeny_quake_cheat ();
+ 
+ 	//johnfitz -- allow user to explicitly set noclip to on or off
+ 	switch (Cmd_Argc())
+@@ -824,6 +830,7 @@ void Host_Map_f (void)
+ 	p = strstr(name, ".bsp");
+ 	if (p && p[4] == '\0')
+ 		*p = '\0';
++	greeny_quake_new_game ();
+ 	SV_SpawnServer (name);
+ 	if (!sv.active)
+ 		return;
+@@ -1191,6 +1198,7 @@ void Host_Loadgame_f (void)
+ 
+ 	CL_Disconnect_f ();
+ 
++	greeny_quake_load_game ();
+ 	SV_SpawnServer (mapname);
+ 
+ 	if (!sv.active)
+@@ -1862,6 +1870,7 @@ void Host_Give_f (void)
+ 
+ 	if (pr_global_struct->deathmatch)
+ 		return;
++	greeny_quake_cheat ();
+ 
+ 	t = Cmd_Argv(1);
+ 	v = atoi (Cmd_Argv(2));
+diff --git a/quakespasm/Quake/main_sdl_nx.c b/quakespasm/Quake/main_sdl_nx.c
+index dc9c75e..81ab038 100644
+--- a/quakespasm/Quake/main_sdl_nx.c
++++ b/quakespasm/Quake/main_sdl_nx.c
+@@ -22,6 +22,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
+ */
+ 
+ #include "quakedef.h"
++#include "greeny_quake.h"
+ #include <switch.h>
+ #include <SDL2/SDL.h>
+ #include <stdlib.h>
+@@ -122,6 +123,21 @@ int main(int argc, char *argv[])
+ 	int		t, need_autoload;
+ 	double		time, oldtime, newtime;
+ 
++	// Greeny: a HOME menu forwarder starts the .nro with the working folder at the SD root. Go to the
++	// .nro's own folder, where id1 lives.
++	if (argc > 0 && argv[0])
++	{
++		char dir[512], *slash;
++		q_strlcpy (dir, argv[0], sizeof(dir));
++		slash = strrchr (dir, '/');
++		if (slash && slash != dir)
++		{
++			*slash = 0;
++			chdir (dir);
++		}
++	}
++	greeny_quake_start ();
++
+ #ifdef DEBUG
+ 	nxlinkStdio ();
+ #endif
+diff --git a/quakespasm/Quake/pr_cmds.c b/quakespasm/Quake/pr_cmds.c
+index b43b663..6931060 100644
+--- a/quakespasm/Quake/pr_cmds.c
++++ b/quakespasm/Quake/pr_cmds.c
+@@ -21,6 +21,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
+ */
+ 
+ #include "quakedef.h"
++#include "greeny_quake.h"
+ 
+ #define	STRINGTEMP_BUFFERS		16
+ #define	STRINGTEMP_LENGTH		1024
+@@ -1510,6 +1511,9 @@ static sizebuf_t *WriteDest (void)
+ 
+ static void PF_WriteByte (void)
+ {
++	// Killed() in the game code: "self" is the dead monster and "enemy" its killer
++	if (G_FLOAT(OFS_PARM0) == MSG_ALL && G_FLOAT(OFS_PARM1) == svc_killedmonster)
++		greeny_quake_killed (PROG_TO_EDICT(pr_global_struct->self));
+ 	MSG_WriteByte (WriteDest(), G_FLOAT(OFS_PARM1));
+ }
+ 
+diff --git a/quakespasm/Quake/sv_user.c b/quakespasm/Quake/sv_user.c
+index c3e4cb5..4cb03e7 100644
+--- a/quakespasm/Quake/sv_user.c
++++ b/quakespasm/Quake/sv_user.c
+@@ -22,6 +22,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
+ // sv_user.c -- server code for moving users
+ 
+ #include "quakedef.h"
++#include "greeny_quake.h"
+ 
+ edict_t	*sv_player;
+ 
+@@ -469,7 +470,11 @@ void SV_ReadClientMove (usercmd_t *move)
+ 
+ 	i = MSG_ReadByte ();
+ 	if (i)
++	{
+ 		host_client->edict->v.impulse = i;
++		if (i == 9 || i == 11 || i == 255)	// weapons, runes and quad cheats
++			greeny_quake_cheat ();
++	}
+ }
+ 
+ /*

@@ -1,0 +1,638 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 66c7f75..a365dd8 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -206,7 +206,7 @@ if(NINTENDO_SWITCH)
+ 		add_definitions(-DDEBUG_NXLINK)
+ 	endif()
+ 	# set some metadata fields
+-	set(NX_APP_TITLE "Yamagi Quake II 8.21 NX")
++	set(NX_APP_TITLE "Quake II")
+ 	set(NX_APP_AUTHOR "Thorhax")
+ 	set(NX_APP_VERSION "8.21 NX")
+ endif()
+@@ -405,6 +405,7 @@ set(Game-Source
+ 	${GAME_SRC_DIR}/g_cmds.c
+ 	${GAME_SRC_DIR}/g_combat.c
+ 	${GAME_SRC_DIR}/g_func.c
++	${GAME_SRC_DIR}/greeny.c
+ 	${GAME_SRC_DIR}/g_items.c
+ 	${GAME_SRC_DIR}/g_main.c
+ 	${GAME_SRC_DIR}/g_misc.c
+@@ -533,6 +534,7 @@ set(Client-Source
+ 	${COMMON_SRC_DIR}/unzip/ioapi.c
+ 	${COMMON_SRC_DIR}/unzip/miniz.c
+ 	${COMMON_SRC_DIR}/unzip/unzip.c
++	${SERVER_SRC_DIR}/greeny_q2.c
+ 	${SERVER_SRC_DIR}/sv_cmd.c
+ 	${SERVER_SRC_DIR}/sv_conless.c
+ 	${SERVER_SRC_DIR}/sv_entities.c
+@@ -572,6 +574,7 @@ set(Client-Header
+ 	${COMMON_SRC_DIR}/unzip/miniz.h
+ 	${COMMON_SRC_DIR}/unzip/minizconf.h
+ 	${COMMON_SRC_DIR}/unzip/unzip.h
++	${SERVER_SRC_DIR}/header/greeny_q2.h
+ 	${SERVER_SRC_DIR}/header/server.h
+ 	)
+ 
+@@ -596,6 +599,7 @@ set(Server-Source
+ 	${COMMON_SRC_DIR}/unzip/ioapi.c
+ 	${COMMON_SRC_DIR}/unzip/miniz.c
+ 	${COMMON_SRC_DIR}/unzip/unzip.c
++	${SERVER_SRC_DIR}/greeny_q2.c
+ 	${SERVER_SRC_DIR}/sv_cmd.c
+ 	${SERVER_SRC_DIR}/sv_conless.c
+ 	${SERVER_SRC_DIR}/sv_entities.c
+@@ -619,6 +623,7 @@ set(Server-Header
+ 	${COMMON_SRC_DIR}/unzip/miniz.h
+ 	${COMMON_SRC_DIR}/unzip/minizconf.h
+ 	${COMMON_SRC_DIR}/unzip/unzip.h
++	${SERVER_SRC_DIR}/header/greeny_q2.h
+ 	${SERVER_SRC_DIR}/header/server.h
+ 	)
+ 
+diff --git a/src/backends/unix/main.c b/src/backends/unix/main.c
+index 19c7538..2ae127c 100644
+--- a/src/backends/unix/main.c
++++ b/src/backends/unix/main.c
+@@ -35,6 +35,7 @@
+ #endif
+ 
+ #include "../../common/header/common.h"
++#include "../../server/header/greeny_q2.h"
+ 
+ void registerHandler(void);
+ 
+@@ -47,6 +48,17 @@ main(int argc, char **argv)
+ 		return 1;
+ #endif
+ 
++	Greeny_Start(argv[0]);
++
++#ifdef __SWITCH__
++	// The homebrew menu and HOME menu forwarders may add the path of the .nro again: it is not an option.
++	while ((argc > 1) && (argv[argc - 1][0] != '-') && (argv[argc - 1][0] != '+') &&
++		strstr(argv[argc - 1], ".nro"))
++	{
++		argc--;
++	}
++#endif
++
+ 	// register signal handler
+ 	registerHandler();
+ 
+diff --git a/src/common/header/greeny.h b/src/common/header/greeny.h
+new file mode 100644
+index 0000000..0ad009f
+--- /dev/null
++++ b/src/common/header/greeny.h
+@@ -0,0 +1,115 @@
++/*
++ * Greeny SDK: achievements for homebrew games and ports on Nintendo Switch.
++ * https://github.com/JhondyDario/Greeny
++ *
++ * MIT License. Copyright (c) 2026 Jhondy. See LICENSE next to this file.
++ *
++ * One file, no dependencies besides the C standard library.
++ *
++ * Your game does not decide the achievements: it only reports what happens (stats and events).
++ * Which achievements exist, their names, points and pictures live in Greeny's catalog, like the ones
++ * for retail games. That way they can be tuned without rebuilding your game.
++ *
++ * Usage:
++ *     #define GREENY_IMPLEMENTATION      // in ONE .c file of your project
++ *     #include "greeny.h"
++ *
++ *     greeny_begin("0500000000000001");  // the id Greeny gives your game
++ *     greeny_stat("stars", 70);          // current value of a stat
++ *     greeny_event("bowser_1");          // something happened (adds 1)
++ *     greeny_add("coins_total", 5);      // adds N (coins, enemies...)
++ *     greeny_end();                      // when the game closes
++ *
++ * Without Greeny installed, all of this does nothing and never fails.
++ */
++#ifndef GREENY_SDK_H
++#define GREENY_SDK_H
++
++#include <stdbool.h>
++#include <stdint.h>
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++#define GREENY_SDK_VERSION 1
++
++/* Starts the session. `port_id`: 16 hex digits assigned by Greeny (they start with 05).
++ * Returns false if Greeny is not installed (then the other calls do nothing). */
++bool greeny_begin(const char *port_id);
++
++/* CURRENT value of a stat: stars, coins, lives... Call it when it changes and, when a save file is
++ * loaded, with every value from the save (so what the player already had counts as "already had",
++ * without points). Use this one, not greeny_event, for everything that lives in the save file.
++ * `name`: lowercase letters, digits and _ (1 to 31 characters). */
++void greeny_stat(const char *name, uint32_t value);
++
++/* Something that happens in the session and is not in the save file: adds 1 to that stat. */
++void greeny_event(const char *name);
++
++/* Like greeny_event, but adds `amount` (for example 5 coins at once). 0 does nothing. */
++void greeny_add(const char *name, uint32_t amount);
++
++/* Ends the session (when going back to the homebrew menu). */
++void greeny_end(void);
++
++#ifdef __cplusplus
++}
++#endif
++
++#ifdef GREENY_IMPLEMENTATION
++#include <stdio.h>
++#include <string.h>
++#include <sys/stat.h>
++
++#ifndef GREENY_ROOT /* only for tests on PC */
++#define GREENY_ROOT "sdmc:/config/greeny"
++#endif
++#define GREENY__DIR GREENY_ROOT
++#define GREENY__INBOX GREENY__DIR "/sdk"
++
++static char greeny__file[256];
++static bool greeny__on;
++
++static bool greeny__valid(const char *s, size_t max) {
++    size_t n = 0;
++    for (; s && s[n]; n++)
++        if (!((s[n] >= 'a' && s[n] <= 'z') || (s[n] >= '0' && s[n] <= '9') || s[n] == '_')) return false;
++    return n > 0 && n <= max;
++}
++
++static void greeny__write(const char *verb, const char *name, uint32_t value) {
++    if (!greeny__on || !greeny__valid(name, 31)) return;
++    /* one whole line (64 bytes max) written at once, and the file is closed right away:
++     * Greeny only reads a file it could rename, so it never sees half a line */
++    char line[64];
++    int n = snprintf(line, sizeof(line), "%s %s %lu\n", verb, name, (unsigned long)value);
++    if (n <= 0 || n >= (int)sizeof(line)) return;
++    FILE *f = fopen(greeny__file, "a");
++    if (!f) return;
++    fwrite(line, 1, (size_t)n, f);
++    fclose(f);
++}
++
++bool greeny_begin(const char *port_id) {
++    struct stat st;
++    greeny__on = false;
++    if (!port_id || strlen(port_id) != 16 || stat(GREENY__DIR, &st) != 0) return false; /* no Greeny: nothing */
++    for (int i = 0; i < 16; i++) {
++        char c = port_id[i];
++        if (!((c >= '0' && c <= '9') || (c >= 'A' && c <= 'F') || (c >= 'a' && c <= 'f'))) return false;
++    }
++    mkdir(GREENY__INBOX, 0777);
++    snprintf(greeny__file, sizeof(greeny__file), GREENY__INBOX "/%.16s.txt", port_id);
++    greeny__on = true;
++    greeny__write("begin", "session", GREENY_SDK_VERSION);
++    return true;
++}
++
++void greeny_stat(const char *name, uint32_t value) { greeny__write("set", name, value); }
++void greeny_event(const char *name) { greeny__write("add", name, 1); }
++void greeny_add(const char *name, uint32_t amount) { if (amount) greeny__write("add", name, amount); }
++void greeny_end(void) { greeny__write("end", "session", 0); greeny__on = false; }
++#endif /* GREENY_IMPLEMENTATION */
++
++#endif /* GREENY_SDK_H */
+diff --git a/src/game/g_cmds.c b/src/game/g_cmds.c
+index ff0539f..38f9267 100644
+--- a/src/game/g_cmds.c
++++ b/src/game/g_cmds.c
+@@ -233,6 +233,8 @@ Cmd_Give_f(edict_t *ent)
+ 		return;
+ 	}
+ 
++	gi.Greeny("cheat");
++
+ 	name = gi.args();
+ 
+ 	if (Q_stricmp(name, "all") == 0)
+@@ -440,6 +442,8 @@ Cmd_God_f(edict_t *ent)
+ 		return;
+ 	}
+ 
++	gi.Greeny("cheat");
++
+ 	ent->flags ^= FL_GODMODE;
+ 
+ 	if (!(ent->flags & FL_GODMODE))
+@@ -474,6 +478,8 @@ Cmd_Notarget_f(edict_t *ent)
+ 		return;
+ 	}
+ 
++	gi.Greeny("cheat");
++
+ 	ent->flags ^= FL_NOTARGET;
+ 
+ 	if (!(ent->flags & FL_NOTARGET))
+@@ -508,6 +514,8 @@ Cmd_Noclip_f(edict_t *ent)
+ 		return;
+ 	}
+ 
++	gi.Greeny("cheat");
++
+ 	if (ent->movetype == MOVETYPE_NOCLIP)
+ 	{
+ 		ent->movetype = MOVETYPE_WALK;
+diff --git a/src/game/g_combat.c b/src/game/g_combat.c
+index e0bf328..19edbe2 100644
+--- a/src/game/g_combat.c
++++ b/src/game/g_combat.c
+@@ -139,6 +139,7 @@ Killed(edict_t *targ, edict_t *inflictor, edict_t *attacker,
+ 		if (!(targ->monsterinfo.aiflags & AI_GOOD_GUY))
+ 		{
+ 			level.killed_monsters++;
++			Greeny_Killed(targ, attacker);
+ 
+ 			if (coop->value && attacker->client)
+ 			{
+diff --git a/src/game/g_target.c b/src/game/g_target.c
+index fc62caa..b358ff3 100644
+--- a/src/game/g_target.c
++++ b/src/game/g_target.c
+@@ -244,6 +244,7 @@ use_target_secret(edict_t *ent, edict_t *other /* unused */, edict_t *activator
+ 	gi.sound(ent, CHAN_VOICE, ent->noise_index, 1, ATTN_NORM, 0);
+ 
+ 	level.found_secrets++;
++	gi.Greeny("secrets");
+ 
+ 	G_UseTargets(ent, activator);
+ 	G_FreeEdict(ent);
+@@ -300,6 +301,7 @@ use_target_goal(edict_t *ent, edict_t *other /* unused */, edict_t *activator /*
+ 	gi.sound(ent, CHAN_VOICE, ent->noise_index, 1, ATTN_NORM, 0);
+ 
+ 	level.found_goals++;
++	gi.Greeny("goals");
+ 
+ 	if (level.found_goals == level.total_goals)
+ 	{
+@@ -453,6 +455,8 @@ use_target_changelevel(edict_t *self, edict_t *other, edict_t *activator)
+ 		}
+ 	}
+ 
++	Greeny_LevelExit(self->map);
++
+ 	/* if going to a new unit, clear cross triggers */
+ 	if (strstr(self->map, "*"))
+ 	{
+diff --git a/src/game/greeny.c b/src/game/greeny.c
+new file mode 100644
+index 0000000..3000708
+--- /dev/null
++++ b/src/game/greeny.c
+@@ -0,0 +1,133 @@
++/*
++ * Greeny achievements for Yamagi Quake II (https://github.com/JhondyDario/Greeny).
++ * The list of events is in src/server/greeny_q2.c.
++ */
++
++#include "header/local.h"
++
++static void
++Greeny_Report(const char *prefix, const char *name)
++{
++	char event[32];
++
++	Com_sprintf(event, sizeof(event), "%s%s", prefix, name);
++	gi.Greeny(event);
++}
++
++void
++Greeny_Killed(edict_t *targ, edict_t *attacker)
++{
++	static const char *const kinds[] = {
++		"soldier", "infantry", "gunner", "tank", "gladiator", "berserk", "flyer", "parasite", "mutant", "medic",
++		"brain", "chick", "hover", "flipper", "floater", "supertank", "boss2", "jorg", "makron"
++	};
++	const char *kind;
++	size_t i;
++
++	if (!targ->classname || (strncmp(targ->classname, "monster_", 8) != 0))
++	{
++		return;
++	}
++
++	if (!attacker->client)
++	{
++		if ((attacker->svflags & SVF_MONSTER) && (attacker != targ))
++		{
++			gi.Greeny("infight");
++		}
++
++		return;
++	}
++
++	gi.Greeny("kills");
++	kind = targ->classname + 8;
++
++	for (i = 0; i < sizeof(kinds) / sizeof(kinds[0]); i++)
++	{
++		/* by prefix: "soldier_light" and "soldier_ss" are soldiers, "tank_commander" is a tank ("supertank" is not) */
++		if (strncmp(kind, kinds[i], strlen(kinds[i])) == 0)
++		{
++			Greeny_Report("kills_", kinds[i]);
++			break;
++		}
++	}
++
++	switch (meansOfDeath & ~MOD_FRIENDLY_FIRE)
++	{
++		case MOD_BLASTER:
++			gi.Greeny("kills_blaster");
++			break;
++		case MOD_RAILGUN:
++			gi.Greeny("kills_railgun");
++			break;
++		case MOD_BFG_LASER:
++		case MOD_BFG_BLAST:
++		case MOD_BFG_EFFECT:
++			gi.Greeny("kills_bfg");
++			break;
++		case MOD_GRENADE:
++		case MOD_G_SPLASH:
++		case MOD_HANDGRENADE:
++		case MOD_HG_SPLASH:
++			gi.Greeny("kills_grenade");
++			break;
++		default:
++			break;
++	}
++
++	if (attacker->client->quad_framenum > level.framenum)
++	{
++		gi.Greeny("kills_quad");
++	}
++}
++
++/*
++ * "map" is where the exit leads: "base2$base1", or "eou1_.cin+*bunk1$start" when the unit ends.
++ */
++void
++Greeny_LevelExit(const char *map)
++{
++	const char *unit = strchr(map, '*');
++
++	Greeny_Report("exit_", level.mapname);
++
++	if (unit)
++	{
++		char next[MAX_QPATH];
++		char *end;
++
++		Q_strlcpy(next, unit + 1, sizeof(next));
++		end = strchr(next, '$');
++
++		if (end)
++		{
++			*end = '\0';
++		}
++
++		Greeny_Report("unit_", next);
++
++		if (skill->value >= SKILL_HARD)
++		{
++			gi.Greeny("units_hard");
++		}
++	}
++
++	if ((level.total_monsters > 0) && (level.killed_monsters >= level.total_monsters))
++	{
++		gi.Greeny("full_kills");
++	}
++
++	if ((level.total_secrets > 0) && (level.found_secrets >= level.total_secrets))
++	{
++		gi.Greeny("full_secrets");
++	}
++}
++
++void
++Greeny_Weapon(edict_t *weapon)
++{
++	if (weapon->classname && (strncmp(weapon->classname, "weapon_", 7) == 0))
++	{
++		Greeny_Report("got_", weapon->classname + 7);
++	}
++}
+diff --git a/src/game/header/game.h b/src/game/header/game.h
+index ee5af71..da03732 100644
+--- a/src/game/header/game.h
++++ b/src/game/header/game.h
+@@ -181,6 +181,9 @@ typedef struct
+ 	void (*AddCommandString)(char *text);
+ 
+ 	void (*DebugGraph)(float value, int color);
++
++	/* Greeny: something that counts for the achievements happened */
++	void (*Greeny)(const char *event);
+ } game_import_t;
+ 
+ /* functions exported by the game subsystem */
+diff --git a/src/game/header/local.h b/src/game/header/local.h
+index adb53bf..e74ab40 100644
+--- a/src/game/header/local.h
++++ b/src/game/header/local.h
+@@ -495,6 +495,11 @@ extern int gibsthisframe;
+ 
+ extern int meansOfDeath;
+ 
++/* Greeny achievements (greeny.c) */
++void Greeny_Killed(edict_t *targ, edict_t *attacker);
++void Greeny_LevelExit(const char *map);
++void Greeny_Weapon(edict_t *weapon);
++
+ extern edict_t *g_edicts;
+ 
+ #define FOFS(x) (size_t)&(((edict_t *)NULL)->x)
+diff --git a/src/game/player/client.c b/src/game/player/client.c
+index a1499d7..3e00c18 100644
+--- a/src/game/player/client.c
++++ b/src/game/player/client.c
+@@ -858,6 +858,7 @@ player_die(edict_t *self, edict_t *inflictor, edict_t *attacker,
+ 
+ 	if (!self->deadflag)
+ 	{
++		gi.Greeny("deaths");
+ 		self->client->respawn_time = level.time + 1.0;
+ 		LookAtKiller(self, inflictor, attacker);
+ 		self->client->ps.pmove.pm_type = PM_DEAD;
+diff --git a/src/game/player/weapon.c b/src/game/player/weapon.c
+index 5db8d92..8515648 100644
+--- a/src/game/player/weapon.c
++++ b/src/game/player/weapon.c
+@@ -287,6 +287,7 @@ Pickup_Weapon(edict_t *ent, edict_t *other)
+ 	}
+ 
+ 	other->client->pers.inventory[index]++;
++	Greeny_Weapon(ent);
+ 
+ 	if (!(ent->spawnflags & DROPPED_ITEM))
+ 	{
+diff --git a/src/server/greeny_q2.c b/src/server/greeny_q2.c
+new file mode 100644
+index 0000000..bdefef3
+--- /dev/null
++++ b/src/server/greeny_q2.c
+@@ -0,0 +1,90 @@
++/*
++ * Greeny achievements for Yamagi Quake II (https://github.com/JhondyDario/Greeny).
++ *
++ * The game code (src/game) is a separate library that is loaded again with every game, so it does not talk to
++ * Greeny itself: it calls gi.Greeny("event") and this file, in the main program, writes it down.
++ *
++ * What the port tells Greeny (every counter keeps adding between sessions):
++ *   unit_<map>     +1 when you leave a unit; <map> is the first map of the next one: bunk1, jail1, mintro, fact1,
++ *                  power1, biggun, hangar1, city1, boss1
++ *   units_hard     +1 for a unit finished on Hard or Hard+
++ *   exit_<map>     +1 when you leave that map towards another one (base1, base2, jail5...)
++ *   full_kills     +1 when you leave a map with every enemy dead
++ *   full_secrets   +1 when you leave a map with every secret found
++ *   kills          +1 for every enemy you kill
++ *   kills_<kind>   the same, by kind: soldier, infantry, gunner, tank, gladiator, berserk, flyer, parasite,
++ *                  mutant, medic, brain, chick (Iron Maiden), hover (Icarus), flipper (Barracuda Shark), floater
++ *                  (Technician), supertank, boss2 (Hornet), jorg, makron
++ *   kills_blaster, kills_railgun, kills_bfg, kills_grenade   the same, by weapon
++ *   kills_quad     +1 for every enemy killed with Quad Damage
++ *   infight        +1 for every enemy killed by another enemy
++ *   secrets        +1 for every secret found
++ *   goals          +1 for every goal of the mission completed
++ *   got_<weapon>   +1 when you pick up that weapon: shotgun, supershotgun, machinegun, chaingun, grenadelauncher,
++ *                  rocketlauncher, hyperblaster, railgun, bfg
++ *   deaths         +1 every time you die
++ * Only the original game (baseq2) with one player counts, and nothing counts after a cheat.
++ */
++
++#define GREENY_IMPLEMENTATION
++#include "../common/header/greeny.h"
++#include "header/server.h"
++#include "header/greeny_q2.h"
++
++#include <stdlib.h>
++#include <unistd.h>
++
++#define GREENY_Q2_ID "0500000000000022"
++
++static qboolean cheated;
++
++void
++Greeny_Start(const char *program)
++{
++	/* A HOME menu forwarder starts the .nro with the working folder at the SD root:
++	   go to the folder of the .nro, where baseq2 lives. */
++	char dir[MAX_OSPATH];
++	char *slash;
++
++	if (program && strlen(program) < sizeof(dir))
++	{
++		strcpy(dir, program);
++		slash = strrchr(dir, '/');
++
++		if (slash && (slash != dir))
++		{
++			*slash = '\0';
++			chdir(dir);
++		}
++	}
++
++	if (greeny_begin(GREENY_Q2_ID))
++	{
++		atexit(greeny_end);
++	}
++}
++
++void
++Greeny_NewGame(void)
++{
++	cheated = false;
++}
++
++void
++Greeny_Event(const char *name)
++{
++	const char *game = Cvar_VariableString("game");
++
++	if (strcmp(name, "cheat") == 0)
++	{
++		cheated = true;
++	}
++
++	if (cheated || (Cvar_VariableValue("maxclients") != 1) ||
++		(game[0] && (strcmp(game, BASEDIRNAME) != 0)))
++	{
++		return;
++	}
++
++	greeny_event(name);
++}
+diff --git a/src/server/header/greeny_q2.h b/src/server/header/greeny_q2.h
+new file mode 100644
+index 0000000..fb0629c
+--- /dev/null
++++ b/src/server/header/greeny_q2.h
+@@ -0,0 +1,17 @@
++/*
++ * Greeny achievements for Yamagi Quake II (https://github.com/JhondyDario/Greeny).
++ * Everything here does nothing when Greeny is not installed.
++ */
++#ifndef SV_GREENY_Q2_H
++#define SV_GREENY_Q2_H
++
++/* Starts the session. Called once, first thing in main(). */
++void Greeny_Start(const char *program);
++
++/* A new game starts: cheats used before no longer matter. */
++void Greeny_NewGame(void);
++
++/* The game code reports what happened. "cheat" turns the counting off until a new game. */
++void Greeny_Event(const char *name);
++
++#endif
+diff --git a/src/server/sv_cmd.c b/src/server/sv_cmd.c
+index 3fc321e..f18eaf2 100644
+--- a/src/server/sv_cmd.c
++++ b/src/server/sv_cmd.c
+@@ -27,6 +27,7 @@
+  */
+ 
+ #include "header/server.h"
++#include "header/greeny_q2.h"
+ 
+ /*
+  * Specify a list of master servers
+@@ -306,6 +307,7 @@ SV_Map_f(void)
+ 
+ 	sv.state = ss_dead; /* don't save current level when changing */
+ 	SV_WipeSavegame("current");
++	Greeny_NewGame();
+ 	SV_GameMap_f();
+ }
+ 
+diff --git a/src/server/sv_game.c b/src/server/sv_game.c
+index 702f4ec..2fd8757 100644
+--- a/src/server/sv_game.c
++++ b/src/server/sv_game.c
+@@ -25,6 +25,7 @@
+  */
+ 
+ #include "header/server.h"
++#include "header/greeny_q2.h"
+  
+ #ifndef DEDICATED_ONLY
+ void SCR_DebugGraph(float value, int color);
+@@ -448,6 +449,8 @@ SV_InitGameProgs(void)
+ 	import.SetAreaPortalState = CM_SetAreaPortalState;
+ 	import.AreasConnected = CM_AreasConnected;
+ 
++	import.Greeny = Greeny_Event;
++
+ 	ge = (game_export_t *)Sys_GetGameAPI(&import);
+ 
+ 	if (!ge)

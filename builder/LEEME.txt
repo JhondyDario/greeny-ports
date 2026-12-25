@@ -3,7 +3,7 @@ Greeny - ports para Nintendo Switch, con logros
 
 Que necesitas
   1. Windows 10 u 11 con Docker Desktop instalado (gratis: https://www.docker.com/products/docker-desktop/).
-  2. Para Zelda: A Link to the Past, Super Metroid y Mega Man X, TU PROPIA copia del juego (ROM de SNES). No te la podemos dar.
+  2. Para Zelda: A Link to the Past, Super Metroid, Mega Man X y Super Mario World, TU PROPIA copia del juego (ROM de SNES). No te la podemos dar.
      Cave Story es gratuito: no hace falta nada.
   3. Greeny 1.0.3 o mas nuevo en tu Switch.
 

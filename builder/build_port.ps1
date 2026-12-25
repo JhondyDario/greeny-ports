@@ -32,7 +32,10 @@ $Ports = @(
        Rom = $null },
     @{ Key = 'megamanx'; Id = '0500000000000012'; Name = 'Mega Man X (MegaManX-NX)'
        Repo = 'Thorhax/MegaManX-NX'; Commit = '442fae640cecd9ee5a5a7adaab46245248c0f5da'
-       Rom = 'Mega Man X (USA) (Rev 1)'; Ext = '*.sfc;*.smc'; Sha1 = 'c65216760ba99178100a10d98457cf11496c2097' }
+       Rom = 'Mega Man X (USA) (Rev 1)'; Ext = '*.sfc;*.smc'; Sha1 = 'c65216760ba99178100a10d98457cf11496c2097' },
+    @{ Key = 'smw'; Id = '0500000000000016'; Name = 'Super Mario World (smw)'
+       Repo = 'snesrev/smw'; Commit = '3697aa82d4ca2428f735bab57605112bc7f1a6e6'
+       Rom = 'Super Mario World (USA)'; Ext = '*.sfc;*.smc'; Sha1 = '6b47bb75d16514b6a476aa0c73a683a2a4c18765' }
 )
 
 function Say($text, $color = 'Gray') { Write-Host $text -ForegroundColor $color }

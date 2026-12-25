@@ -1,0 +1,472 @@
+diff --git a/Makefile b/Makefile
+index 9f60faf..b448e3f 100644
+--- a/Makefile
++++ b/Makefile
+@@ -29,7 +29,7 @@ include $(DEVKITPRO)/libnx/switch_rules
+ #     - icon.jpg
+ #     - <libnx folder>/default_icon.jpg
+ #---------------------------------------------------------------------------------
+-APP_TITLE	:=	Open Tyrian $(VERSION)
++APP_TITLE	:=	Tyrian
+ APP_AUTHOR	:=	Switch Port by CTF
+ APP_VERSION	:=	1.0.1
+ #---------------------------------------------------------------------------------
+diff --git a/src/config.c b/src/config.c
+index 0f9b80e..98c9aa5 100644
+--- a/src/config.c
++++ b/src/config.c
+@@ -17,6 +17,7 @@
+  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+  */
+ #include "config.h"
++#include "greeny_tyrian.h"
+ #include "episodes.h"
+ #include "file.h"
+ #include "joystick.h"
+@@ -461,6 +462,8 @@ void JE_loadGame( Uint8 slot )
+ 	JE_initEpisode(episode);
+ 	saveLevel = mainLevel;
+ 	memcpy(&lastLevelName, &levelName, sizeof(levelName));
++
++	greeny_tyrian_loaded();
+ }
+ 
+ void JE_initProcessorType( void )
+diff --git a/src/greeny.h b/src/greeny.h
+new file mode 100644
+index 0000000..0ad009f
+--- /dev/null
++++ b/src/greeny.h
+@@ -0,0 +1,115 @@
++/*
++ * Greeny SDK: achievements for homebrew games and ports on Nintendo Switch.
++ * https://github.com/JhondyDario/Greeny
++ *
++ * MIT License. Copyright (c) 2026 Jhondy. See LICENSE next to this file.
++ *
++ * One file, no dependencies besides the C standard library.
++ *
++ * Your game does not decide the achievements: it only reports what happens (stats and events).
++ * Which achievements exist, their names, points and pictures live in Greeny's catalog, like the ones
++ * for retail games. That way they can be tuned without rebuilding your game.
++ *
++ * Usage:
++ *     #define GREENY_IMPLEMENTATION      // in ONE .c file of your project
++ *     #include "greeny.h"
++ *
++ *     greeny_begin("0500000000000001");  // the id Greeny gives your game
++ *     greeny_stat("stars", 70);          // current value of a stat
++ *     greeny_event("bowser_1");          // something happened (adds 1)
++ *     greeny_add("coins_total", 5);      // adds N (coins, enemies...)
++ *     greeny_end();                      // when the game closes
++ *
++ * Without Greeny installed, all of this does nothing and never fails.
++ */
++#ifndef GREENY_SDK_H
++#define GREENY_SDK_H
++
++#include <stdbool.h>
++#include <stdint.h>
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++#define GREENY_SDK_VERSION 1
++
++/* Starts the session. `port_id`: 16 hex digits assigned by Greeny (they start with 05).
++ * Returns false if Greeny is not installed (then the other calls do nothing). */
++bool greeny_begin(const char *port_id);
++
++/* CURRENT value of a stat: stars, coins, lives... Call it when it changes and, when a save file is
++ * loaded, with every value from the save (so what the player already had counts as "already had",
++ * without points). Use this one, not greeny_event, for everything that lives in the save file.
++ * `name`: lowercase letters, digits and _ (1 to 31 characters). */
++void greeny_stat(const char *name, uint32_t value);
++
++/* Something that happens in the session and is not in the save file: adds 1 to that stat. */
++void greeny_event(const char *name);
++
++/* Like greeny_event, but adds `amount` (for example 5 coins at once). 0 does nothing. */
++void greeny_add(const char *name, uint32_t amount);
++
++/* Ends the session (when going back to the homebrew menu). */
++void greeny_end(void);
++
++#ifdef __cplusplus
++}
++#endif
++
++#ifdef GREENY_IMPLEMENTATION
++#include <stdio.h>
++#include <string.h>
++#include <sys/stat.h>
++
++#ifndef GREENY_ROOT /* only for tests on PC */
++#define GREENY_ROOT "sdmc:/config/greeny"
++#endif
++#define GREENY__DIR GREENY_ROOT
++#define GREENY__INBOX GREENY__DIR "/sdk"
++
++static char greeny__file[256];
++static bool greeny__on;
++
++static bool greeny__valid(const char *s, size_t max) {
++    size_t n = 0;
++    for (; s && s[n]; n++)
++        if (!((s[n] >= 'a' && s[n] <= 'z') || (s[n] >= '0' && s[n] <= '9') || s[n] == '_')) return false;
++    return n > 0 && n <= max;
++}
++
++static void greeny__write(const char *verb, const char *name, uint32_t value) {
++    if (!greeny__on || !greeny__valid(name, 31)) return;
++    /* one whole line (64 bytes max) written at once, and the file is closed right away:
++     * Greeny only reads a file it could rename, so it never sees half a line */
++    char line[64];
++    int n = snprintf(line, sizeof(line), "%s %s %lu\n", verb, name, (unsigned long)value);
++    if (n <= 0 || n >= (int)sizeof(line)) return;
++    FILE *f = fopen(greeny__file, "a");
++    if (!f) return;
++    fwrite(line, 1, (size_t)n, f);
++    fclose(f);
++}
++
++bool greeny_begin(const char *port_id) {
++    struct stat st;
++    greeny__on = false;
++    if (!port_id || strlen(port_id) != 16 || stat(GREENY__DIR, &st) != 0) return false; /* no Greeny: nothing */
++    for (int i = 0; i < 16; i++) {
++        char c = port_id[i];
++        if (!((c >= '0' && c <= '9') || (c >= 'A' && c <= 'F') || (c >= 'a' && c <= 'f'))) return false;
++    }
++    mkdir(GREENY__INBOX, 0777);
++    snprintf(greeny__file, sizeof(greeny__file), GREENY__INBOX "/%.16s.txt", port_id);
++    greeny__on = true;
++    greeny__write("begin", "session", GREENY_SDK_VERSION);
++    return true;
++}
++
++void greeny_stat(const char *name, uint32_t value) { greeny__write("set", name, value); }
++void greeny_event(const char *name) { greeny__write("add", name, 1); }
++void greeny_add(const char *name, uint32_t amount) { if (amount) greeny__write("add", name, amount); }
++void greeny_end(void) { greeny__write("end", "session", 0); greeny__on = false; }
++#endif /* GREENY_IMPLEMENTATION */
++
++#endif /* GREENY_SDK_H */
+diff --git a/src/greeny_tyrian.c b/src/greeny_tyrian.c
+new file mode 100644
+index 0000000..b77929f
+--- /dev/null
++++ b/src/greeny_tyrian.c
+@@ -0,0 +1,155 @@
++// Greeny achievements for OpenTyrian (https://github.com/JhondyDario/Greeny).
++//
++// What the port tells Greeny (all counters keep adding between sessions):
++//   e<N>_<level>   +1 each time that level is finished. The name is the one the game shows, in lowercase and
++//                  with letters and digits only: e1_tyrian, e1_sohjin, e4_nosedrip...
++//   levels         +1 for every level finished
++//   levels_hard    +1 for every level finished on a game started on Hard or more
++//   levels_arcade  +1 for every level finished in arcade mode
++//   episode_<N>    +1 each time that episode is finished
++//   episodes_hard  +1 for every episode finished on a game started on Hard or more
++//   bonus          +1 for every bonus level played to the end
++//   full_kills     +1 for a level finished with 100% of the enemies destroyed
++//   no_armor       +1 for a level finished without a hit on the armor (the shield took them all)
++//   no_damage      +1 for a level finished without a single hit
++//   kills          +1 for every enemy destroyed
++//   cubes          +1 for every data cube collected
++//   deaths         +1 every time the ship is lost
++//   cash           current money, when a level ends or a game is loaded
++//   power          the highest power level of your two weapons (1 to 11), at the same moments
++// Demos, network games and games with the invulnerability cheat never count.
++
++#define GREENY_IMPLEMENTATION
++#include "greeny.h"
++#include "greeny_tyrian.h"
++
++#include "config.h"
++#include "episodes.h"
++#include "network.h"
++#include "player.h"
++#include "tyrian2.h"
++#include "mainint.h"
++#include "varz.h"
++
++#include <ctype.h>
++#include <stdlib.h>
++#include <unistd.h>
++
++#define GREENY_TYRIAN_ID "0500000000000026"
++
++static bool cheated;                  // on this level
++static bool hit, armor_hit;           // on this level
++
++static bool live( void )
++{
++	if (youAreCheating)
++		cheated = true;
++	return !cheated && !play_demo && !isNetworkGame;
++}
++
++void greeny_tyrian_start( const char *program )
++{
++	// A HOME menu forwarder starts the .nro with the working folder at the SD root: go to the folder of the
++	// .nro, where the data folder and the saves live.
++	char dir[512];
++	if (program && strlen(program) < sizeof(dir))
++	{
++		strcpy(dir, program);
++		char *slash = strrchr(dir, '/');
++		if (slash && slash != dir)
++		{
++			*slash = '\0';
++			chdir(dir);
++		}
++	}
++	if (greeny_begin(GREENY_TYRIAN_ID))
++		atexit(greeny_end);
++}
++
++static void ship_stats( void )
++{
++	uint power = 0;
++	for (uint i = 0; i < COUNTOF(player[0].items.weapon); ++i)
++		if (player[0].items.weapon[i].id != 0 && player[0].items.weapon[i].power > power)
++			power = player[0].items.weapon[i].power;
++	greeny_stat("power", power);
++	greeny_stat("cash", (uint32_t)player[0].cash);
++}
++
++void greeny_tyrian_loaded( void )
++{
++	if (live())
++		ship_stats();
++}
++
++void greeny_tyrian_level_start( void )
++{
++	cheated = hit = armor_hit = false;
++}
++
++void greeny_tyrian_level_done( void )
++{
++	if (!live())
++		return;
++
++	if (bonusLevel)
++		greeny_event("bonus");
++	if (!all_players_alive())
++		return;
++
++	char name[32];
++	size_t n = sprintf(name, "e%d_", (int)episodeNum);
++	for (const char *s = levelName; *s && n < sizeof(name) - 1; ++s)
++		if (isalnum((unsigned char)*s))
++			name[n++] = tolower((unsigned char)*s);
++	name[n] = '\0';
++	greeny_event(name);
++	greeny_event("levels");
++	if (initialDifficulty >= 3)
++		greeny_event("levels_hard");
++	if (onePlayerAction || twoPlayerMode)
++		greeny_event("levels_arcade");
++
++	if (totalEnemy > 0 && enemyKilled >= totalEnemy)
++		greeny_event("full_kills");
++	if (!armor_hit)
++		greeny_event("no_armor");
++	if (!hit)
++		greeny_event("no_damage");
++	ship_stats();
++}
++
++void greeny_tyrian_episode_done( void )
++{
++	if (!live())
++		return;
++	char name[16];
++	sprintf(name, "episode_%d", (int)episodeNum);
++	greeny_event(name);
++	if (initialDifficulty >= 3)
++		greeny_event("episodes_hard");
++}
++
++void greeny_tyrian_killed( void )
++{
++	if (live())
++		greeny_event("kills");
++}
++
++void greeny_tyrian_cube( void )
++{
++	if (live())
++		greeny_event("cubes");
++}
++
++void greeny_tyrian_hurt( bool armor )
++{
++	hit = true;
++	armor_hit |= armor;
++}
++
++void greeny_tyrian_died( void )
++{
++	if (live())
++		greeny_event("deaths");
++}
+diff --git a/src/greeny_tyrian.h b/src/greeny_tyrian.h
+new file mode 100644
+index 0000000..7fad235
+--- /dev/null
++++ b/src/greeny_tyrian.h
+@@ -0,0 +1,18 @@
++// Greeny achievements for OpenTyrian (https://github.com/JhondyDario/Greeny).
++// Every function does nothing when Greeny is not installed.
++#ifndef GREENY_TYRIAN_H
++#define GREENY_TYRIAN_H
++
++#include <stdbool.h>
++
++void greeny_tyrian_start( const char *program );  // once, first thing in main()
++void greeny_tyrian_loaded( void );                // a saved game was loaded
++void greeny_tyrian_level_start( void );
++void greeny_tyrian_level_done( void );            // the "Completed" screen
++void greeny_tyrian_episode_done( void );          // before moving on to the next episode
++void greeny_tyrian_killed( void );                // an enemy counted as destroyed
++void greeny_tyrian_cube( void );                  // a data cube was collected
++void greeny_tyrian_hurt( bool armor );            // the ship was hit (armor: the hit went through the shield)
++void greeny_tyrian_died( void );
++
++#endif
+diff --git a/src/mainint.c b/src/mainint.c
+index 0256590..36577d8 100644
+--- a/src/mainint.c
++++ b/src/mainint.c
+@@ -17,6 +17,7 @@
+  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+  */
+ #include "backgrnd.h"
++#include "greeny_tyrian.h"
+ #include "config.h"
+ #include "editship.h"
+ #include "episodes.h"
+@@ -703,6 +704,7 @@ void JE_nextEpisode( void )
+ 		JE_highScoreCheck();
+ 	}
+ 
++	greeny_tyrian_episode_done();
+ 	unsigned int newEpisode = JE_findNextEpisode();
+ 
+ 	if (jumpBackToEpisode1)
+@@ -2064,6 +2066,8 @@ void JE_endLevelAni( void )
+ 
+ 	Sint8 i;
+ 
++	greeny_tyrian_level_done();
++
+ 	if (!constantPlay)
+ 	{
+ 		// grant shipedit privileges
+@@ -4185,6 +4189,7 @@ void JE_playerCollide( Player *this_player, Uint8 playerNum_ )
+ 					if (evalue == 1)
+ 					{
+ 						cubeMax++;
++						greeny_tyrian_cube();
+ 						soundQueue[3] = V_DATA_CUBE;
+ 					}
+ 					else if (evalue == -1)  // got front weapon powerup
+diff --git a/src/opentyr.c b/src/opentyr.c
+index bf8b24a..9b6f2fc 100644
+--- a/src/opentyr.c
++++ b/src/opentyr.c
+@@ -17,6 +17,7 @@
+  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+  */
+ #include "config.h"
++#include "greeny_tyrian.h"
+ #include "destruct.h"
+ #include "editship.h"
+ #include "episodes.h"
+@@ -317,6 +318,10 @@ void opentyrian_menu( void )
+ 
+ int main( int argc, char *argv[] )
+ {
++	greeny_tyrian_start(argc > 0 ? argv[0] : NULL);
++	if (argc > 1)
++		argc = 1;  // the homebrew menu and forwarders may add the .nro again
++
+ 	mt_srand(time(NULL));
+ 
+ 	printf("\nWelcome to... >> %s %s <<\n\n", opentyrian_str, opentyrian_version);
+diff --git a/src/tyrian2.c b/src/tyrian2.c
+index e4a7f05..6f8d6e2 100644
+--- a/src/tyrian2.c
++++ b/src/tyrian2.c
+@@ -17,6 +17,7 @@
+  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+  */
+ #include "animlib.h"
++#include "greeny_tyrian.h"
+ #include "backgrnd.h"
+ #include "episodes.h"
+ #include "file.h"
+@@ -991,6 +992,7 @@ start_level_first:
+ 	/*Destruction Ratio*/
+ 	totalEnemy = 0;
+ 	enemyKilled = 0;
++	greeny_tyrian_level_start();
+ 
+ 	astralDuration = 0;
+ 
+@@ -1599,6 +1601,7 @@ level_loop:
+ 											{
+ 												enemyAvail[temp3] = 1;
+ 												enemyKilled++;
++												greeny_tyrian_killed();
+ 											}
+ 
+ 											enemy[temp3].aniwhenfire = 0;
+@@ -1680,6 +1683,7 @@ level_loop:
+ 											if (enemy[temp2].evalue == 1)
+ 											{
+ 												cubeMax++;
++												greeny_tyrian_cube();
+ 											}
+ 											else
+ 											{
+@@ -1702,6 +1706,7 @@ level_loop:
+ 										} else {
+ 											enemyAvail[temp2] = 1;
+ 											enemyKilled++;
++											greeny_tyrian_killed();
+ 										}
+ 
+ 										if (enemyDat[enemy[temp2].enemytype].esize == 1)
+diff --git a/src/varz.c b/src/varz.c
+index 1e6a356..94ef106 100644
+--- a/src/varz.c
++++ b/src/varz.c
+@@ -17,6 +17,7 @@
+  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+  */
+ #include "config.h"
++#include "greeny_tyrian.h"
+ #include "editship.h"
+ #include "episodes.h"
+ #include "joystick.h"
+@@ -1030,6 +1031,7 @@ Uint8 JE_playerDamage( Uint8 temp,
+ {
+ 	int playerDamage = 0;
+ 	soundQueue[7] = S_SHIELD_HIT;
++	greeny_tyrian_hurt(this_player->shield < temp);
+ 
+ 	/* Player Damage Routines */
+ 	if (this_player->shield < temp)
+@@ -1051,6 +1053,7 @@ Uint8 JE_playerDamage( Uint8 temp,
+ 				{
+ 					levelTimer = false;
+ 					this_player->is_alive = false;
++					greeny_tyrian_died();
+ 					this_player->exploding_ticks = 60;
+ 					levelEnd = 40;
+ 					tempVolume = tyrMusicVolume;

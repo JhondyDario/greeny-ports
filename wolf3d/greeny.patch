@@ -1,0 +1,586 @@
+diff --git a/Makefile b/Makefile
+index faa205e..6dae2a5 100644
+--- a/Makefile
++++ b/Makefile
+@@ -24,7 +24,15 @@ SOURCES     :=  src
+ DATA        :=  data
+ INCLUDES    :=  include src
+ EXEFS_SRC   :=  exefs_src
++# The shareware data (Episode 1) is built in only for the shareware version.
++ifeq ($(WOLF_FULL),1)
++ROMFS       :=
++WOLF_DEFS   :=
++else
+ ROMFS       :=  romfs
++WOLF_DEFS   :=  -DVERSIONALREADYCHOSEN -DCARMACIZED -DUPLOAD -DDEBUGKEYS -DARTSEXTERN -DDEMOSEXTERN \
++                -DPLAYDEMOLIKEORIGINAL
++endif
+ 
+ APP_TITLE   := Wolfenstein 3D
+ APP_AUTHOR  := Thorhax
+@@ -44,7 +52,7 @@ CFLAGS  :=  -g -Wall -O2 -ffunction-sections $(ARCH) -std=gnu11 $(CFLAGS_PKG)
+ CFLAGS  +=  $(INCLUDE) -D__SWITCH__
+ 
+ CXXFLAGS    :=  -g -Wall -O2 -ffunction-sections $(ARCH) -std=gnu++17 $(CFLAGS_PKG)
+-CXXFLAGS    +=  $(INCLUDE) -D__SWITCH__ -fno-rtti -fno-exceptions
++CXXFLAGS    +=  $(INCLUDE) $(WOLF_DEFS) -D__SWITCH__ -fno-rtti -fno-exceptions
+ 
+ ASFLAGS :=  -g $(ARCH)
+ LDFLAGS =   -specs=$(DEVKITPRO)/libnx/switch.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map)
+diff --git a/src/greeny.h b/src/greeny.h
+new file mode 100644
+index 0000000..0ad009f
+--- /dev/null
++++ b/src/greeny.h
+@@ -0,0 +1,115 @@
++/*
++ * Greeny SDK: achievements for homebrew games and ports on Nintendo Switch.
++ * https://github.com/JhondyDario/Greeny
++ *
++ * MIT License. Copyright (c) 2026 Jhondy. See LICENSE next to this file.
++ *
++ * One file, no dependencies besides the C standard library.
++ *
++ * Your game does not decide the achievements: it only reports what happens (stats and events).
++ * Which achievements exist, their names, points and pictures live in Greeny's catalog, like the ones
++ * for retail games. That way they can be tuned without rebuilding your game.
++ *
++ * Usage:
++ *     #define GREENY_IMPLEMENTATION      // in ONE .c file of your project
++ *     #include "greeny.h"
++ *
++ *     greeny_begin("0500000000000001");  // the id Greeny gives your game
++ *     greeny_stat("stars", 70);          // current value of a stat
++ *     greeny_event("bowser_1");          // something happened (adds 1)
++ *     greeny_add("coins_total", 5);      // adds N (coins, enemies...)
++ *     greeny_end();                      // when the game closes
++ *
++ * Without Greeny installed, all of this does nothing and never fails.
++ */
++#ifndef GREENY_SDK_H
++#define GREENY_SDK_H
++
++#include <stdbool.h>
++#include <stdint.h>
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++#define GREENY_SDK_VERSION 1
++
++/* Starts the session. `port_id`: 16 hex digits assigned by Greeny (they start with 05).
++ * Returns false if Greeny is not installed (then the other calls do nothing). */
++bool greeny_begin(const char *port_id);
++
++/* CURRENT value of a stat: stars, coins, lives... Call it when it changes and, when a save file is
++ * loaded, with every value from the save (so what the player already had counts as "already had",
++ * without points). Use this one, not greeny_event, for everything that lives in the save file.
++ * `name`: lowercase letters, digits and _ (1 to 31 characters). */
++void greeny_stat(const char *name, uint32_t value);
++
++/* Something that happens in the session and is not in the save file: adds 1 to that stat. */
++void greeny_event(const char *name);
++
++/* Like greeny_event, but adds `amount` (for example 5 coins at once). 0 does nothing. */
++void greeny_add(const char *name, uint32_t amount);
++
++/* Ends the session (when going back to the homebrew menu). */
++void greeny_end(void);
++
++#ifdef __cplusplus
++}
++#endif
++
++#ifdef GREENY_IMPLEMENTATION
++#include <stdio.h>
++#include <string.h>
++#include <sys/stat.h>
++
++#ifndef GREENY_ROOT /* only for tests on PC */
++#define GREENY_ROOT "sdmc:/config/greeny"
++#endif
++#define GREENY__DIR GREENY_ROOT
++#define GREENY__INBOX GREENY__DIR "/sdk"
++
++static char greeny__file[256];
++static bool greeny__on;
++
++static bool greeny__valid(const char *s, size_t max) {
++    size_t n = 0;
++    for (; s && s[n]; n++)
++        if (!((s[n] >= 'a' && s[n] <= 'z') || (s[n] >= '0' && s[n] <= '9') || s[n] == '_')) return false;
++    return n > 0 && n <= max;
++}
++
++static void greeny__write(const char *verb, const char *name, uint32_t value) {
++    if (!greeny__on || !greeny__valid(name, 31)) return;
++    /* one whole line (64 bytes max) written at once, and the file is closed right away:
++     * Greeny only reads a file it could rename, so it never sees half a line */
++    char line[64];
++    int n = snprintf(line, sizeof(line), "%s %s %lu\n", verb, name, (unsigned long)value);
++    if (n <= 0 || n >= (int)sizeof(line)) return;
++    FILE *f = fopen(greeny__file, "a");
++    if (!f) return;
++    fwrite(line, 1, (size_t)n, f);
++    fclose(f);
++}
++
++bool greeny_begin(const char *port_id) {
++    struct stat st;
++    greeny__on = false;
++    if (!port_id || strlen(port_id) != 16 || stat(GREENY__DIR, &st) != 0) return false; /* no Greeny: nothing */
++    for (int i = 0; i < 16; i++) {
++        char c = port_id[i];
++        if (!((c >= '0' && c <= '9') || (c >= 'A' && c <= 'F') || (c >= 'a' && c <= 'f'))) return false;
++    }
++    mkdir(GREENY__INBOX, 0777);
++    snprintf(greeny__file, sizeof(greeny__file), GREENY__INBOX "/%.16s.txt", port_id);
++    greeny__on = true;
++    greeny__write("begin", "session", GREENY_SDK_VERSION);
++    return true;
++}
++
++void greeny_stat(const char *name, uint32_t value) { greeny__write("set", name, value); }
++void greeny_event(const char *name) { greeny__write("add", name, 1); }
++void greeny_add(const char *name, uint32_t amount) { if (amount) greeny__write("add", name, amount); }
++void greeny_end(void) { greeny__write("end", "session", 0); greeny__on = false; }
++#endif /* GREENY_IMPLEMENTATION */
++
++#endif /* GREENY_SDK_H */
+diff --git a/src/greeny_wolf.cpp b/src/greeny_wolf.cpp
+new file mode 100644
+index 0000000..43756d1
+--- /dev/null
++++ b/src/greeny_wolf.cpp
+@@ -0,0 +1,157 @@
++// Greeny achievements for Wolf4SDL (https://github.com/JhondyDario/Greeny).
++//
++// What the port tells Greeny (all counters keep adding between sessions):
++//   e<E>l<F>        +1 each time that floor is finished (e1l10 is the secret floor)
++//   e1_done         +1 when Episode 1 is finished
++//   e1_done_hard    +1 when Episode 1 is finished on "I am Death incarnate!"
++//   full_kills      +1 for a floor finished with 100% kills
++//   full_secrets    +1 for a floor finished with 100% secrets
++//   full_treasure   +1 for a floor finished with 100% treasure
++//   full_clear      +1 for a floor finished with 100% kills, secrets and treasure
++//   par_time        +1 for a floor finished within its par time
++//   no_damage       +1 for a floor played from start to finish without getting hurt
++//   knife_floor     +1 for a floor finished from start to finish without firing a bullet
++//   kills           +1 for every enemy you kill
++//   kills_dog, kills_ss, kills_officer, kills_mutant, boss_hans   the same, by kind
++//   knife_kills     +1 for every enemy killed with the knife
++//   secrets         +1 for every push wall you find
++//   treasure        +1 for every treasure you pick up
++//   extra_life      +1 for every extra life picked up
++//   machinegun, chaingun   +1 for every one picked up
++//   deaths          +1 every time you die
++// Demos never count. Nothing counts in a game where a cheat code was typed.
++
++#define GREENY_IMPLEMENTATION
++#include "greeny.h"
++#include "wl_def.h"
++#include "greeny_wolf.h"
++
++#define GREENY_WOLF_ID "0500000000000020"
++
++static bool cheated;
++static bool hurt;       // got hurt on this floor (or it is a saved game: not known)
++static bool fired;      // fired a bullet on this floor (or it is a saved game: not known)
++
++static bool live(void)
++{
++    return !demoplayback && !demorecord && !cheated;
++}
++
++void greeny_wolf_start(void)
++{
++    if (greeny_begin(GREENY_WOLF_ID))
++        atexit(greeny_end);
++}
++
++void greeny_wolf_new_game(void)
++{
++    cheated = false;
++}
++
++void greeny_wolf_level_start(bool loaded)
++{
++    hurt = fired = loaded;
++}
++
++void greeny_wolf_cheat(void)
++{
++    cheated = true;
++}
++
++void greeny_wolf_level_done(bool victory)
++{
++    char name[16];
++
++    if (!live() || gamestate.episode < 0 || gamestate.episode > 5
++        || gamestate.mapon < 0 || gamestate.mapon > 9)
++        return;
++
++    snprintf(name, sizeof(name), "e%dl%d", gamestate.episode + 1, gamestate.mapon + 1);
++    greeny_event(name);
++    if (victory && gamestate.episode == 0)
++    {
++        greeny_event("e1_done");
++        if (gamestate.difficulty == gd_hard)
++            greeny_event("e1_done_hard");
++    }
++
++    bool kills = gamestate.killcount >= gamestate.killtotal;
++    bool secrets = gamestate.secretcount >= gamestate.secrettotal;
++    bool treasure = gamestate.treasurecount >= gamestate.treasuretotal;
++    if (kills && gamestate.killtotal > 0)
++        greeny_event("full_kills");
++    if (secrets && gamestate.secrettotal > 0)
++        greeny_event("full_secrets");
++    if (treasure && gamestate.treasuretotal > 0)
++        greeny_event("full_treasure");
++    if (kills && secrets && treasure && gamestate.killtotal > 0)
++        greeny_event("full_clear");
++
++    if (!hurt)
++        greeny_event("no_damage");
++    if (!fired)
++        greeny_event("knife_floor");
++}
++
++void greeny_wolf_par(void)
++{
++    if (live())
++        greeny_event("par_time");
++}
++
++void greeny_wolf_kill(int obclass)
++{
++    if (!live())
++        return;
++    greeny_event("kills");
++    if (gamestate.weapon == wp_knife)
++        greeny_event("knife_kills");
++    switch (obclass)
++    {
++        case dogobj:     greeny_event("kills_dog"); break;
++        case ssobj:      greeny_event("kills_ss"); break;
++        case officerobj: greeny_event("kills_officer"); break;
++        case mutantobj:  greeny_event("kills_mutant"); break;
++        case bossobj:    greeny_event("boss_hans"); break;
++        default: break;
++    }
++}
++
++void greeny_wolf_secret(void)
++{
++    if (live())
++        greeny_event("secrets");
++}
++
++void greeny_wolf_item(int item)
++{
++    if (!live())
++        return;
++    switch (item)
++    {
++        case bo_cross:
++        case bo_chalice:
++        case bo_bible:
++        case bo_crown:      greeny_event("treasure"); break;
++        case bo_fullheal:   greeny_event("extra_life"); break;
++        case bo_machinegun: greeny_event("machinegun"); break;
++        case bo_chaingun:   greeny_event("chaingun"); break;
++        default: break;
++    }
++}
++
++void greeny_wolf_hurt(void)
++{
++    hurt = true;
++}
++
++void greeny_wolf_shot(void)
++{
++    fired = true;
++}
++
++void greeny_wolf_died(void)
++{
++    if (live())
++        greeny_event("deaths");
++}
+diff --git a/src/greeny_wolf.h b/src/greeny_wolf.h
+new file mode 100644
+index 0000000..d730e62
+--- /dev/null
++++ b/src/greeny_wolf.h
+@@ -0,0 +1,19 @@
++// Greeny achievements for Wolf4SDL (https://github.com/JhondyDario/Greeny).
++// Every function does nothing when Greeny is not installed.
++#ifndef GREENY_WOLF_H
++#define GREENY_WOLF_H
++
++void greeny_wolf_start(void);           // once, at startup
++void greeny_wolf_new_game(void);        // a new game starts (NewGame)
++void greeny_wolf_level_start(bool loaded);  // a level starts, or a saved game continues
++void greeny_wolf_cheat(void);           // a cheat code was typed
++void greeny_wolf_level_done(bool victory);  // a level was finished (GameLoop)
++void greeny_wolf_par(void);             // the floor was finished within its par time
++void greeny_wolf_kill(int obclass);     // the player killed someone (KillActor)
++void greeny_wolf_secret(void);          // a push wall was found
++void greeny_wolf_item(int item);        // something was picked up
++void greeny_wolf_hurt(void);            // the player took damage
++void greeny_wolf_shot(void);            // the player fired a bullet
++void greeny_wolf_died(void);            // the player died
++
++#endif
+diff --git a/src/switch_fs.cpp b/src/switch_fs.cpp
+index 3b2e2cf..15454ad 100644
+--- a/src/switch_fs.cpp
++++ b/src/switch_fs.cpp
+@@ -23,13 +23,50 @@ static const char *search_dirs[] = {
+     NULL
+ };
+ 
++// Greeny: a HOME menu forwarder starts the .nro with the working folder at the SD root, and some pass its path
++// without "sdmc:", so romfsInit() can't find the data inside the .nro. Go to the .nro's own folder and, if
++// needed, read the romfs offset from the .nro and mount it from that path.
++static char nro_path[768] = "";
++
++void Switch_SetNroPath(const char *path)
++{
++    if (!path || !path[0])
++        return;
++    const char *colon = strstr(path, ":/");
++    snprintf(nro_path, sizeof(nro_path), "sdmc:%s", colon ? colon + 1 : path);
++    char dir[sizeof(nro_path)];
++    strcpy(dir, nro_path);
++    char *slash = strrchr(dir, '/');
++    if (slash && slash != dir + 5)
++    {
++        *slash = 0;
++        chdir(dir);
++    }
++}
++
++static bool MountOwnRomfs(const char *path)
++{
++    FILE *f = fopen(path, "rb");
++    if (!f)
++        return false;
++    uint32_t nro_size = 0;
++    uint64_t romfs_off = 0, romfs_size = 0;
++    char magic[4] = {0};
++    bool ok = fseek(f, 0x18, SEEK_SET) == 0 && fread(&nro_size, 4, 1, f) == 1 && fseek(f, nro_size, SEEK_SET) == 0
++           && fread(magic, 4, 1, f) == 1 && memcmp(magic, "ASET", 4) == 0 && fseek(f, nro_size + 0x28, SEEK_SET) == 0
++           && fread(&romfs_off, 8, 1, f) == 1 && fread(&romfs_size, 8, 1, f) == 1 && romfs_size > 0;
++    fclose(f);
++    return ok && R_SUCCEEDED(romfsMountFromFsdev(path, (uint64_t)nro_size + romfs_off, "romfs"));
++}
++
+ void Switch_InitFS()
+ {
+     if (fs_initialized)
+         return;
+     fs_initialized = true;
+ 
+-    romfsInit();
++    if (R_FAILED(romfsInit()) && !MountOwnRomfs(nro_path))
++        MountOwnRomfs("sdmc:/switch/wolf3d/wolf3d.nro");
+ 
+     // Ensure config/save directory exists on SD
+     mkdir("/switch", 0777);
+diff --git a/src/switch_fs.h b/src/switch_fs.h
+index 7fffa7b..68431b3 100644
+--- a/src/switch_fs.h
++++ b/src/switch_fs.h
+@@ -7,6 +7,7 @@
+ 
+ extern char datadir[256];
+ 
++void Switch_SetNroPath(const char *path);
+ void Switch_InitFS();
+ void Switch_ExitFS();
+ bool Switch_FindGameFile(char *outpath, size_t outsize, const char *base, const char *ext);
+diff --git a/src/wl_act1.cpp b/src/wl_act1.cpp
+index 910c6a7..8125d05 100644
+--- a/src/wl_act1.cpp
++++ b/src/wl_act1.cpp
+@@ -776,6 +776,7 @@ void PushWall (int checkx, int checky, int dir)
+     actorat[checkx+dx][checky+dy] = (objtype *)(uintptr_t) (tilemap[checkx+dx][checky+dy] = oldtile);
+ 
+     gamestate.secretcount++;
++    greeny_wolf_secret ();
+     pwallx = checkx;
+     pwally = checky;
+     pwalldir = dir;
+diff --git a/src/wl_agent.cpp b/src/wl_agent.cpp
+index ee3a51b..ea34d15 100644
+--- a/src/wl_agent.cpp
++++ b/src/wl_agent.cpp
+@@ -429,10 +429,14 @@ void TakeDamage (int points,objtype *attacker)
+ 
+     if (!godmode)
+         gamestate.health -= points;
++    if (points > 0)
++        greeny_wolf_hurt ();
+ 
+     if (gamestate.health<=0)
+     {
+         gamestate.health = 0;
++        if (playstate != ex_died)
++            greeny_wolf_died ();
+         playstate = ex_died;
+         killerobj = attacker;
+     }
+@@ -819,6 +823,7 @@ void GetBonus (statobj_t *check)
+ #endif
+     }
+ 
++    greeny_wolf_item (check->itemnumber);
+     StartBonusFlash ();
+     check->shapenum = -1;                   // remove from list
+ }
+@@ -1437,6 +1442,7 @@ void    T_Attack (objtype *ob)
+                     break;
+                 }
+                 GunAttack (ob);
++                greeny_wolf_shot ();
+                 if (!ammocheat)
+                     gamestate.ammo--;
+                 DrawAmmo ();
+diff --git a/src/wl_def.h b/src/wl_def.h
+index cc64479..a195408 100644
+--- a/src/wl_def.h
++++ b/src/wl_def.h
+@@ -1410,4 +1410,6 @@ static inline longword READLONGWORD(byte *&ptr)
+     void Scale3DShape(byte *vbuf, unsigned vbufPitch, statobj_t *ob);
+ #endif
+ 
++#include "greeny_wolf.h"
++
+ #endif
+diff --git a/src/wl_game.cpp b/src/wl_game.cpp
+index 494dcd2..e2b8902 100644
+--- a/src/wl_game.cpp
++++ b/src/wl_game.cpp
+@@ -1386,6 +1386,7 @@ restartgame:
+         if(!died || viewsize != 21) DrawScore();
+ 
+         startgame = false;
++        greeny_wolf_level_start (loadedgame);
+         if (!loadedgame)
+             SetupGameLevel ();
+ 
+@@ -1466,6 +1467,7 @@ startplayloop:
+ 
+                 ClearMemory ();
+ 
++                greeny_wolf_level_done (false);
+                 LevelCompleted ();              // do the intermission
+                 if(viewsize == 21) DrawPlayScreen();
+ 
+@@ -1558,6 +1560,7 @@ startplayloop:
+ #endif
+                 ClearMemory ();
+ 
++                greeny_wolf_level_done (true);
+                 Victory ();
+ 
+                 ClearMemory ();
+diff --git a/src/wl_inter.cpp b/src/wl_inter.cpp
+index bef05b6..32d4fc1 100644
+--- a/src/wl_inter.cpp
++++ b/src/wl_inter.cpp
+@@ -581,7 +581,10 @@ LevelCompleted (void)
+             sec = 99 * 60;
+ 
+         if (gamestate.TimeCount < parTimes[gamestate.episode * 10 + mapon].time * 4200)
++        {
+             timeleft = (int32_t) ((parTimes[gamestate.episode * 10 + mapon].time * 4200) / 70 - sec);
++            greeny_wolf_par ();
++        }
+ 
+         min = sec / 60;
+         sec %= 60;
+diff --git a/src/wl_main.cpp b/src/wl_main.cpp
+index f6c36f8..f49a42f 100644
+--- a/src/wl_main.cpp
++++ b/src/wl_main.cpp
+@@ -349,6 +349,7 @@ void NewGame (int difficulty,int episode)
+     gamestate.lives = 3;
+     gamestate.nextextra = EXTRAPOINTS;
+     gamestate.episode=episode;
++    greeny_wolf_new_game ();
+ 
+     startgame = true;
+ }
+@@ -1824,6 +1825,10 @@ void CheckParameters(int argc, char *argv[])
+             param_ignorenumchunks = true;
+         else IFARG("--help")
+             showHelp = true;
++#ifdef __SWITCH__
++        else if (strstr(arg, ".nro"))
++            ;   // some HOME menu forwarders pass the .nro path again
++#endif
+         else hasError = true;
+     }
+     if(hasError || showHelp)
+@@ -1884,6 +1889,7 @@ void CheckParameters(int argc, char *argv[])
+ int main (int argc, char *argv[])
+ {
+ #ifdef __SWITCH__
++    Switch_SetNroPath(argc > 0 ? argv[0] : NULL);
+     Switch_InitFS();
+     if (R_SUCCEEDED(socketInitializeDefault()))
+     {
+@@ -1892,6 +1898,8 @@ int main (int argc, char *argv[])
+ #endif
+     CheckParameters(argc, argv);
+ 
++    greeny_wolf_start();
++
+     CheckForEpisodes();
+ 
+     InitGame();
+diff --git a/src/wl_play.cpp b/src/wl_play.cpp
+index 7c55c20..6163ce6 100644
+--- a/src/wl_play.cpp
++++ b/src/wl_play.cpp
+@@ -610,6 +610,7 @@ void CheckKeys (void)
+     //
+     if (Keyboard[sc_M] && Keyboard[sc_L] && Keyboard[sc_I])
+     {
++        greeny_wolf_cheat ();
+         gamestate.health = 100;
+         gamestate.ammo = 99;
+         gamestate.keys = 3;
+@@ -743,8 +744,12 @@ void CheckKeys (void)
+         CA_CacheGrChunk (STARTFONT);
+         fontnumber = 0;
+         SETFONTCOLOR (0, 15);
+-        if (DebugKeys () && viewsize < 20)
+-            DrawPlayBorder ();       // dont let the blue borders flash
++        if (DebugKeys ())
++        {
++            greeny_wolf_cheat ();
++            if (viewsize < 20)
++                DrawPlayBorder ();   // dont let the blue borders flash
++        }
+ 
+         lasttimecount = GetTimeCount();
+         return;
+diff --git a/src/wl_state.cpp b/src/wl_state.cpp
+index d43ffec..a096206 100644
+--- a/src/wl_state.cpp
++++ b/src/wl_state.cpp
+@@ -981,6 +981,7 @@ void KillActor (objtype *ob)
+     }
+ 
+     gamestate.killcount++;
++    greeny_wolf_kill (ob->obclass);
+     ob->flags &= ~FL_SHOOTABLE;
+     actorat[ob->tilex][ob->tiley] = NULL;
+     ob->flags |= FL_NONMARK;

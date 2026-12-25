@@ -1,0 +1,385 @@
+diff --git a/src/greeny.h b/src/greeny.h
+new file mode 100644
+index 0000000..0ad009f
+--- /dev/null
++++ b/src/greeny.h
+@@ -0,0 +1,115 @@
++/*
++ * Greeny SDK: achievements for homebrew games and ports on Nintendo Switch.
++ * https://github.com/JhondyDario/Greeny
++ *
++ * MIT License. Copyright (c) 2026 Jhondy. See LICENSE next to this file.
++ *
++ * One file, no dependencies besides the C standard library.
++ *
++ * Your game does not decide the achievements: it only reports what happens (stats and events).
++ * Which achievements exist, their names, points and pictures live in Greeny's catalog, like the ones
++ * for retail games. That way they can be tuned without rebuilding your game.
++ *
++ * Usage:
++ *     #define GREENY_IMPLEMENTATION      // in ONE .c file of your project
++ *     #include "greeny.h"
++ *
++ *     greeny_begin("0500000000000001");  // the id Greeny gives your game
++ *     greeny_stat("stars", 70);          // current value of a stat
++ *     greeny_event("bowser_1");          // something happened (adds 1)
++ *     greeny_add("coins_total", 5);      // adds N (coins, enemies...)
++ *     greeny_end();                      // when the game closes
++ *
++ * Without Greeny installed, all of this does nothing and never fails.
++ */
++#ifndef GREENY_SDK_H
++#define GREENY_SDK_H
++
++#include <stdbool.h>
++#include <stdint.h>
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++#define GREENY_SDK_VERSION 1
++
++/* Starts the session. `port_id`: 16 hex digits assigned by Greeny (they start with 05).
++ * Returns false if Greeny is not installed (then the other calls do nothing). */
++bool greeny_begin(const char *port_id);
++
++/* CURRENT value of a stat: stars, coins, lives... Call it when it changes and, when a save file is
++ * loaded, with every value from the save (so what the player already had counts as "already had",
++ * without points). Use this one, not greeny_event, for everything that lives in the save file.
++ * `name`: lowercase letters, digits and _ (1 to 31 characters). */
++void greeny_stat(const char *name, uint32_t value);
++
++/* Something that happens in the session and is not in the save file: adds 1 to that stat. */
++void greeny_event(const char *name);
++
++/* Like greeny_event, but adds `amount` (for example 5 coins at once). 0 does nothing. */
++void greeny_add(const char *name, uint32_t amount);
++
++/* Ends the session (when going back to the homebrew menu). */
++void greeny_end(void);
++
++#ifdef __cplusplus
++}
++#endif
++
++#ifdef GREENY_IMPLEMENTATION
++#include <stdio.h>
++#include <string.h>
++#include <sys/stat.h>
++
++#ifndef GREENY_ROOT /* only for tests on PC */
++#define GREENY_ROOT "sdmc:/config/greeny"
++#endif
++#define GREENY__DIR GREENY_ROOT
++#define GREENY__INBOX GREENY__DIR "/sdk"
++
++static char greeny__file[256];
++static bool greeny__on;
++
++static bool greeny__valid(const char *s, size_t max) {
++    size_t n = 0;
++    for (; s && s[n]; n++)
++        if (!((s[n] >= 'a' && s[n] <= 'z') || (s[n] >= '0' && s[n] <= '9') || s[n] == '_')) return false;
++    return n > 0 && n <= max;
++}
++
++static void greeny__write(const char *verb, const char *name, uint32_t value) {
++    if (!greeny__on || !greeny__valid(name, 31)) return;
++    /* one whole line (64 bytes max) written at once, and the file is closed right away:
++     * Greeny only reads a file it could rename, so it never sees half a line */
++    char line[64];
++    int n = snprintf(line, sizeof(line), "%s %s %lu\n", verb, name, (unsigned long)value);
++    if (n <= 0 || n >= (int)sizeof(line)) return;
++    FILE *f = fopen(greeny__file, "a");
++    if (!f) return;
++    fwrite(line, 1, (size_t)n, f);
++    fclose(f);
++}
++
++bool greeny_begin(const char *port_id) {
++    struct stat st;
++    greeny__on = false;
++    if (!port_id || strlen(port_id) != 16 || stat(GREENY__DIR, &st) != 0) return false; /* no Greeny: nothing */
++    for (int i = 0; i < 16; i++) {
++        char c = port_id[i];
++        if (!((c >= '0' && c <= '9') || (c >= 'A' && c <= 'F') || (c >= 'a' && c <= 'f'))) return false;
++    }
++    mkdir(GREENY__INBOX, 0777);
++    snprintf(greeny__file, sizeof(greeny__file), GREENY__INBOX "/%.16s.txt", port_id);
++    greeny__on = true;
++    greeny__write("begin", "session", GREENY_SDK_VERSION);
++    return true;
++}
++
++void greeny_stat(const char *name, uint32_t value) { greeny__write("set", name, value); }
++void greeny_event(const char *name) { greeny__write("add", name, 1); }
++void greeny_add(const char *name, uint32_t amount) { if (amount) greeny__write("add", name, amount); }
++void greeny_end(void) { greeny__write("end", "session", 0); greeny__on = false; }
++#endif /* GREENY_IMPLEMENTATION */
++
++#endif /* GREENY_SDK_H */
+diff --git a/src/greeny_smw.c b/src/greeny_smw.c
+new file mode 100644
+index 0000000..a1882c0
+--- /dev/null
++++ b/src/greeny_smw.c
+@@ -0,0 +1,170 @@
++// Greeny achievements for smw (https://github.com/JhondyDario/Greeny).
++//
++// What the port tells Greeny, read from the game's own memory while you play:
++//   From the save file (current value):
++//     exits         exits found (96 in total)
++//     levels        levels cleared
++//     island, star_world, special_zone, secrets, palaces, fortresses, ghost_houses   cleared, by group
++//     iggy, morton, lemmy, ludwig, roy, wendy, larry   1 when that castle is cleared
++//     ghost_ship, soda_lake   1 when cleared
++//   Not in the save file (kept by this port in saves/greeny_smw.dat):
++//     moons         different 3-Up Moons found (7 in total)
++//     dragon_coins  different levels where you got the five Yoshi Coins
++//     yoshis        different Yoshi colors you have ridden (4)
++//     cape, fire    1 when you get that power
++//     bowser        1 when Bowser is beaten
++//   lives           lives right now
++//   deaths          +1 every time you die
++// The title screen demo doesn't count.
++
++#define GREENY_IMPLEMENTATION
++#include "greeny.h"
++
++#include <stdio.h>
++#include <string.h>
++#include "types.h"
++#include "common_rtl.h"
++#include "common_cpu_infra.h"
++#include "variables.h"
++
++#define GREENY_SMW_ID "0500000000000016"
++#define KEPT_FILE "saves/greeny_smw.dat"
++
++enum { kMode_Overworld = 0x0E, kMode_Level = 0x14, kMode_YoshisHouseEnding = 0x1D, kMode_TheEnd = 0x29 };
++
++// Level numbers of each group (the bit 7 of ow_level_tile_settings says the level is cleared).
++static const uint8 kIsland[] = { 0x26, 0x27, 0x28, 0x29, 0x2A };
++static const uint8 kStarWorld[] = { 0x54, 0x56, 0x58, 0x59, 0x5A };
++static const uint8 kSpecialZone[] = { 0x49, 0x4A, 0x4B, 0x4C, 0x4E, 0x4F, 0x50, 0x51 };
++static const uint8 kSecrets[] = { 0x01, 0x02, 0x0A, 0x2D, 0x2F, 0x3B, 0x46 };
++static const uint8 kPalaces[] = { 0x08, 0x14, 0x3F, 0x45 };
++static const uint8 kFortresses[] = { 0x0B, 0x1B, 0x1F, 0x35 };
++static const uint8 kGhostHouses[] = { 0x04, 0x13, 0x21, 0x2B, 0x38, 0x41 };
++
++static const struct { const char *name; const uint8 *levels; uint8 count; } kGroups[] = {
++  { "island", kIsland, 5 }, { "star_world", kStarWorld, 5 }, { "special_zone", kSpecialZone, 8 },
++  { "secrets", kSecrets, 7 }, { "palaces", kPalaces, 4 }, { "fortresses", kFortresses, 4 },
++  { "ghost_houses", kGhostHouses, 6 },
++};
++static const struct { const char *name; uint8 level; } kSingles[] = {
++  { "iggy", 0x25 }, { "morton", 0x07 }, { "lemmy", 0x40 }, { "ludwig", 0x0E }, { "roy", 0x20 },
++  { "wendy", 0x1A }, { "larry", 0x34 }, { "ghost_ship", 0x18 }, { "soda_lake", 0x11 },
++};
++#define NGROUPS (sizeof(kGroups) / sizeof(kGroups[0]))
++#define NSINGLES (sizeof(kSingles) / sizeof(kSingles[0]))
++static const char *const kOthers[] = {
++  "exits", "levels", "moons", "dragon_coins", "yoshis", "cape", "fire", "bowser", "lives",
++};
++#define NOTHERS (sizeof(kOthers) / sizeof(kOthers[0]))
++#define NSTATS (NOTHERS + NGROUPS + NSINGLES)
++
++// Things the game forgets when it is turned off.
++static struct {
++  uint8 moons[12], coins[12];
++  uint8 yoshis;  // 1 yellow, 2 blue, 4 red, 8 green
++  uint8 cape, fire, bowser;
++} g_kept;
++
++static bool g_on, g_sent;
++static uint32 g_last[NSTATS];
++static uint32 g_frame;
++static uint8 g_last_state;
++
++static uint32 CountBits(const uint8 *p, int n) {
++  uint32 r = 0;
++  for (int i = 0; i < n; i++)
++    for (uint8 v = p[i]; v; v &= v - 1) r++;
++  return r;
++}
++
++static uint32 Cleared(uint8 level) {
++  return ow_level_tile_settings[level] >> 7;
++}
++
++static void UpdateKept(void) {
++  uint8 before[sizeof(g_kept)];
++  memcpy(before, &g_kept, sizeof(before));
++  for (int i = 0; i < 12; i++) {
++    g_kept.moons[i] |= flag_collected_moons[i];
++    g_kept.coins[i] |= flag_collected5_yoshi_coins[i];
++  }
++  if (misc_game_mode == kMode_Level) {
++    if (player_riding_yoshi_flag) {
++      uint8 color = (yoshi_current_yoshi_color & 0xE) >> 1;  // 2 yellow, 3 blue, 4 red, 5 green
++      if (color >= 2 && color <= 5) g_kept.yoshis |= 1 << (color - 2);
++    }
++    if (player_current_power_up == 2) g_kept.cape = 1;
++    if (player_current_power_up == 3) g_kept.fire = 1;
++  } else if (misc_game_mode >= kMode_YoshisHouseEnding) {
++    g_kept.bowser = 1;
++  }
++  if (memcmp(before, &g_kept, sizeof(before)) != 0) {
++    FILE *f = fopen(KEPT_FILE, "wb");
++    if (f) {
++      fwrite(&g_kept, 1, sizeof(g_kept), f);
++      fclose(f);
++    }
++  }
++}
++
++static void Send(void) {
++  uint32 v[NSTATS];
++  uint32 levels = 0, n = 0;
++  for (int i = 0; i < 96; i++) levels += Cleared(i);
++  v[n++] = counter_events_triggered;
++  v[n++] = levels;
++  v[n++] = CountBits(g_kept.moons, 12);
++  v[n++] = CountBits(g_kept.coins, 12);
++  v[n++] = CountBits(&g_kept.yoshis, 1);
++  v[n++] = g_kept.cape;
++  v[n++] = g_kept.fire;
++  v[n++] = g_kept.bowser;
++  v[n++] = player_current_life_count < 99 ? player_current_life_count + 1 : 0;
++  for (uint32 i = 0; i < NGROUPS; i++, n++) {
++    v[n] = 0;
++    for (int j = 0; j < kGroups[i].count; j++) v[n] += Cleared(kGroups[i].levels[j]);
++  }
++  for (uint32 i = 0; i < NSINGLES; i++, n++) v[n] = Cleared(kSingles[i].level);
++  for (uint32 i = 0; i < NSTATS; i++) {
++    const char *name = i < NOTHERS ? kOthers[i] : i < NOTHERS + NGROUPS ? kGroups[i - NOTHERS].name
++                                                                       : kSingles[i - NOTHERS - NGROUPS].name;
++    if (!g_sent || v[i] != g_last[i]) greeny_stat(name, v[i]);
++    g_last[i] = v[i];
++  }
++  g_sent = true;
++}
++
++void greeny_smw_begin(void) {
++  // The same program can also run SMB1 and The Lost Levels: those are not this game.
++  if (g_rtl_game_info->game_id != kGameID_SMW || !greeny_begin(GREENY_SMW_ID)) return;
++  g_on = true;
++  FILE *f = fopen(KEPT_FILE, "rb");
++  if (f) {
++    if (fread(&g_kept, 1, sizeof(g_kept), f) != sizeof(g_kept)) memset(&g_kept, 0, sizeof(g_kept));
++    fclose(f);
++  }
++}
++
++void greeny_smw_end(void) {
++  if (g_on) greeny_end();
++  g_on = false;
++}
++
++void greeny_smw_frame(void) {
++  if (!g_on) return;
++  uint8 mode = misc_game_mode;
++  if (mode < kMode_Overworld) {
++    if (mode <= 0x0A) g_sent = false;  // title and file select: another save file may be loaded
++    g_last_state = 0;
++    return;
++  }
++  uint8 state = mode == kMode_Level ? player_current_state : 0;
++  if (state == 9 && g_last_state != 9) greeny_event("deaths");
++  g_last_state = state;
++  if (++g_frame % 15) return;
++  if (mode != kMode_Overworld && mode != kMode_Level
++      && !(mode >= kMode_YoshisHouseEnding && mode <= kMode_TheEnd))
++    return;
++  UpdateKept();
++  Send();
++}
+diff --git a/src/main.c b/src/main.c
+index da046dd..5db2e75 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -334,9 +334,37 @@ void MkDir(const char *s) {
+ }
+ 
+ #undef main
++void greeny_smw_begin(void);
++void greeny_smw_frame(void);
++void greeny_smw_end(void);
++
++#ifdef __SWITCH__
++// Greeny: a forwarder (an icon on the HOME menu) starts the .nro with the working folder at the SD root,
++// and some pass the .nro path again as an argument. Go to the .nro's own folder, where the .ini, the
++// assets and the ROM live, and drop .nro arguments so they are not taken as the ROM.
++static void GreenyNroFolder(int *argc, char ***argv) {
++  if (*argc >= 1 && (*argv)[0]) {
++    char dir[512];
++    snprintf(dir, sizeof(dir), "%s", (*argv)[0]);
++    char *slash = strrchr(dir, '/');
++    if (slash && slash != dir) {
++      *slash = 0;
++      if (chdir(dir) != 0) { /* keep the current folder */ }
++    }
++  }
++  while (*argc >= 2) {
++    size_t n = strlen((*argv)[1]);
++    if (n < 4 || strcmp((*argv)[1] + n - 4, ".nro") != 0) break;
++    (*argv)[1] = (*argv)[0];
++    (*argc)--, (*argv)++;
++  }
++}
++#endif
++
+ int main(int argc, char** argv) {
+ #ifdef __SWITCH__
+   SwitchImpl_Init();
++  GreenyNroFolder(&argc, &argv);
+ #endif
+   argc--, argv++;
+   const char *config_file = NULL;
+@@ -470,6 +498,7 @@ error_reading:;
+   MkDir("saves");
+     
+   RtlReadSram();
++  greeny_smw_begin();
+ 
+   for (int i = 0; i < SDL_NumJoysticks(); i++)
+     OpenOneGamepad(i);
+@@ -557,6 +586,7 @@ error_reading:;
+       g_gamepad[1].axis_buttons = 0;
+     uint32 inputs = g_input_state | g_gamepad[0].axis_buttons | g_gamepad[1].axis_buttons << 12;
+     uint8 is_replay = RtlRunFrame(inputs | GetActiveControllers());
++    greeny_smw_frame();
+ 
+     frameCtr++;
+     g_snes->disableRender = (g_turbo ^ (is_replay & g_replay_turbo)) && (frameCtr & (g_turbo ? 0xf : 0x7f)) != 0;
+@@ -597,6 +627,7 @@ error_reading:;
+     }
+   }
+ 
++  greeny_smw_end();
+   if (g_config.autosave)
+     HandleCommand(kKeys_Save + 0, true);
+ 
+diff --git a/src/platform/switch/Makefile b/src/platform/switch/Makefile
+index ca7ad40..b3dc3c6 100644
+--- a/src/platform/switch/Makefile
++++ b/src/platform/switch/Makefile
+@@ -40,14 +40,14 @@ include $(DEVKITPRO)/libnx/switch_rules
+ SRC_DIR     := ../../
+ TARGET		:=	smw
+ BUILD		:=	bin
+-SOURCES		:=  $(SRC_DIR) $(SRC_DIR)/snes $(SRC_DIR)/platform/switch/src $(SRC_DIR)/../third_party/gl_core
++SOURCES		:=  $(SRC_DIR) $(SRC_DIR)/../smb1 $(SRC_DIR)/../smbll $(SRC_DIR)/snes $(SRC_DIR)/platform/switch/src $(SRC_DIR)/../third_party/gl_core
+ 
+-CFILES := $(wildcard $(SRC_DIR)/*.c $(SRC_DIR)/snes/*.c $(SRC_DIR)/platform/switch/src/*.c) $(SRC_DIR)/../third_party/gl_core/gl_core_3_1.c
++CFILES := $(wildcard $(SRC_DIR)/*.c $(SRC_DIR)/../smb1/*.c $(SRC_DIR)/../smbll/*.c $(SRC_DIR)/snes/*.c $(SRC_DIR)/platform/switch/src/*.c) $(SRC_DIR)/../third_party/gl_core/gl_core_3_1.c
+ 
+ INCLUDES	:=	include $(SRC_DIR)/../ ./src/
+ APP_TITLE   :=  Super Mario World
+ APP_AUTHOR  :=  snesrev & Lywx
+-APP_VERSION :=  $(shell git rev-parse --short HEAD) $(shell git rev-parse --abbrev-ref HEAD)
++APP_VERSION :=  Greeny
+ 
+ #---------------------------------------------------------------------------------
+ # options for code generation

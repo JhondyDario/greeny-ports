@@ -1,0 +1,634 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 25065a1..001b969 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -546,7 +546,7 @@ endif()
+ 
+ if(NINTENDO_SWITCH)
+   nx_generate_nacp (${BIN_TARGET}.nacp
+-    NAME    "DevilutionX"
++    NAME    "Diablo"
+     AUTHOR  "Devilution Team"
+     VERSION "${PROJECT_VERSION}"
+   )
+diff --git a/Source/CMakeLists.txt b/Source/CMakeLists.txt
+index c4b0371..767d7f7 100644
+--- a/Source/CMakeLists.txt
++++ b/Source/CMakeLists.txt
+@@ -14,6 +14,7 @@ set(libdevilutionx_SRCS
+   doom.cpp
+   gamemenu.cpp
+   gmenu.cpp
++  greeny_diablo.cpp
+   help.cpp
+   hwcursor.cpp
+   interfac.cpp
+diff --git a/Source/diablo.cpp b/Source/diablo.cpp
+index ef4f639..dc83711 100644
+--- a/Source/diablo.cpp
++++ b/Source/diablo.cpp
+@@ -60,6 +60,7 @@
+ #include "game_mode.hpp"
+ #include "gamemenu.h"
+ #include "gmenu.h"
++#include "greeny_diablo.hpp"
+ #include "headless_mode.hpp"
+ #include "help.h"
+ #include "hwcursor.hpp"
+@@ -915,6 +916,7 @@ void RunGameLoop(interface_mode uMsg)
+ 
+ 	discord_manager::StartGame();
+ 	lua::GameStart();
++	GreenyGameStart();
+ #ifdef GPERF_HEAP_FIRST_GAME_ITERATION
+ 	unsigned run_game_iteration = 0;
+ #endif
+@@ -974,6 +976,7 @@ void RunGameLoop(interface_mode uMsg)
+ 		this_sdl_thread::yield();
+ 		if (game_loop(gbGameLoopStartup))
+ 			diablo_color_cyc_logic();
++		GreenyTick();
+ 		gbGameLoopStartup = false;
+ 		if (drawGame)
+ 			DrawAndBlit();
+diff --git a/Source/greeny.h b/Source/greeny.h
+new file mode 100644
+index 0000000..0ad009f
+--- /dev/null
++++ b/Source/greeny.h
+@@ -0,0 +1,115 @@
++/*
++ * Greeny SDK: achievements for homebrew games and ports on Nintendo Switch.
++ * https://github.com/JhondyDario/Greeny
++ *
++ * MIT License. Copyright (c) 2026 Jhondy. See LICENSE next to this file.
++ *
++ * One file, no dependencies besides the C standard library.
++ *
++ * Your game does not decide the achievements: it only reports what happens (stats and events).
++ * Which achievements exist, their names, points and pictures live in Greeny's catalog, like the ones
++ * for retail games. That way they can be tuned without rebuilding your game.
++ *
++ * Usage:
++ *     #define GREENY_IMPLEMENTATION      // in ONE .c file of your project
++ *     #include "greeny.h"
++ *
++ *     greeny_begin("0500000000000001");  // the id Greeny gives your game
++ *     greeny_stat("stars", 70);          // current value of a stat
++ *     greeny_event("bowser_1");          // something happened (adds 1)
++ *     greeny_add("coins_total", 5);      // adds N (coins, enemies...)
++ *     greeny_end();                      // when the game closes
++ *
++ * Without Greeny installed, all of this does nothing and never fails.
++ */
++#ifndef GREENY_SDK_H
++#define GREENY_SDK_H
++
++#include <stdbool.h>
++#include <stdint.h>
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++#define GREENY_SDK_VERSION 1
++
++/* Starts the session. `port_id`: 16 hex digits assigned by Greeny (they start with 05).
++ * Returns false if Greeny is not installed (then the other calls do nothing). */
++bool greeny_begin(const char *port_id);
++
++/* CURRENT value of a stat: stars, coins, lives... Call it when it changes and, when a save file is
++ * loaded, with every value from the save (so what the player already had counts as "already had",
++ * without points). Use this one, not greeny_event, for everything that lives in the save file.
++ * `name`: lowercase letters, digits and _ (1 to 31 characters). */
++void greeny_stat(const char *name, uint32_t value);
++
++/* Something that happens in the session and is not in the save file: adds 1 to that stat. */
++void greeny_event(const char *name);
++
++/* Like greeny_event, but adds `amount` (for example 5 coins at once). 0 does nothing. */
++void greeny_add(const char *name, uint32_t amount);
++
++/* Ends the session (when going back to the homebrew menu). */
++void greeny_end(void);
++
++#ifdef __cplusplus
++}
++#endif
++
++#ifdef GREENY_IMPLEMENTATION
++#include <stdio.h>
++#include <string.h>
++#include <sys/stat.h>
++
++#ifndef GREENY_ROOT /* only for tests on PC */
++#define GREENY_ROOT "sdmc:/config/greeny"
++#endif
++#define GREENY__DIR GREENY_ROOT
++#define GREENY__INBOX GREENY__DIR "/sdk"
++
++static char greeny__file[256];
++static bool greeny__on;
++
++static bool greeny__valid(const char *s, size_t max) {
++    size_t n = 0;
++    for (; s && s[n]; n++)
++        if (!((s[n] >= 'a' && s[n] <= 'z') || (s[n] >= '0' && s[n] <= '9') || s[n] == '_')) return false;
++    return n > 0 && n <= max;
++}
++
++static void greeny__write(const char *verb, const char *name, uint32_t value) {
++    if (!greeny__on || !greeny__valid(name, 31)) return;
++    /* one whole line (64 bytes max) written at once, and the file is closed right away:
++     * Greeny only reads a file it could rename, so it never sees half a line */
++    char line[64];
++    int n = snprintf(line, sizeof(line), "%s %s %lu\n", verb, name, (unsigned long)value);
++    if (n <= 0 || n >= (int)sizeof(line)) return;
++    FILE *f = fopen(greeny__file, "a");
++    if (!f) return;
++    fwrite(line, 1, (size_t)n, f);
++    fclose(f);
++}
++
++bool greeny_begin(const char *port_id) {
++    struct stat st;
++    greeny__on = false;
++    if (!port_id || strlen(port_id) != 16 || stat(GREENY__DIR, &st) != 0) return false; /* no Greeny: nothing */
++    for (int i = 0; i < 16; i++) {
++        char c = port_id[i];
++        if (!((c >= '0' && c <= '9') || (c >= 'A' && c <= 'F') || (c >= 'a' && c <= 'f'))) return false;
++    }
++    mkdir(GREENY__INBOX, 0777);
++    snprintf(greeny__file, sizeof(greeny__file), GREENY__INBOX "/%.16s.txt", port_id);
++    greeny__on = true;
++    greeny__write("begin", "session", GREENY_SDK_VERSION);
++    return true;
++}
++
++void greeny_stat(const char *name, uint32_t value) { greeny__write("set", name, value); }
++void greeny_event(const char *name) { greeny__write("add", name, 1); }
++void greeny_add(const char *name, uint32_t amount) { if (amount) greeny__write("add", name, amount); }
++void greeny_end(void) { greeny__write("end", "session", 0); greeny__on = false; }
++#endif /* GREENY_IMPLEMENTATION */
++
++#endif /* GREENY_SDK_H */
+diff --git a/Source/greeny_diablo.cpp b/Source/greeny_diablo.cpp
+new file mode 100644
+index 0000000..3c2e162
+--- /dev/null
++++ b/Source/greeny_diablo.cpp
+@@ -0,0 +1,190 @@
++/**
++ * @file greeny_diablo.cpp
++ *
++ * Greeny achievements for DevilutionX (https://github.com/JhondyDario/Greeny).
++ *
++ * What the port tells Greeny.
++ *
++ * Counters (they keep adding between sessions):
++ *   kills             +1 for every monster you helped to kill
++ *   kills_unique      +1 for every unique monster (the ones with their own name)
++ *   butcher, leoric, lazarus, diablo   +1 each time that boss dies by your hand
++ *   diablo_<class>    +1 each time Diablo dies with a warrior, rogue or sorcerer
++ *   quests            +1 for every quest finished
++ *   quest_<id>        +1 each time that quest is finished: rock, mushroom, garbud, zhar, veil, diablo, butcher,
++ *                     banner, blind, blood, anvil, warlord, king, water, bone, lazarus
++ *   shrines, chests, barrels, books    +1 for every shrine used, chest opened, barrel broken and spell book read
++ *   uniques           +1 for every unique item picked up
++ *   deaths            +1 every time you die
++ *
++ * Current values:
++ *   level             level of the character
++ *   depth             deepest floor of the dungeon that character has visited (1 to 16)
++ *   gold              gold carried
++ *
++ * Recorded and replayed demos do not count.
++ */
++#include "greeny_diablo.hpp"
++
++#include <algorithm>
++#include <array>
++#include <cstdint>
++#include <cstdlib>
++#include <cstring>
++
++#include "engine/demomode.h"
++#include "items.h"
++#include "monster.h"
++#include "player.h"
++#include "quests.h"
++
++#define GREENY_IMPLEMENTATION
++#include "greeny.h"
++
++namespace devilution {
++
++namespace {
++
++constexpr const char *GreenyDiabloId = "050000000000001E";
++
++/** Quests of the original game, in the order of quest_id. */
++constexpr std::array<const char *, 16> QuestEvents {
++	"quest_rock",
++	"quest_mushroom",
++	"quest_garbud",
++	"quest_zhar",
++	"quest_veil",
++	"quest_diablo",
++	"quest_butcher",
++	"quest_banner",
++	"quest_blind",
++	"quest_blood",
++	"quest_anvil",
++	"quest_warlord",
++	"quest_king",
++	"quest_water",
++	"quest_bone",
++	"quest_lazarus",
++};
++
++constexpr int LastFloor = 16;
++constexpr uint32_t Unknown = UINT32_MAX;
++
++std::array<quest_state, QuestEvents.size()> questStates;
++bool firstTick = true;
++uint32_t lastLevel = Unknown;
++uint32_t lastDepth = Unknown;
++uint32_t lastGold = Unknown;
++
++bool Live()
++{
++	return MyPlayer != nullptr && !demo::IsRunning();
++}
++
++void Stat(const char *name, uint32_t value, uint32_t &last)
++{
++	if (value == last)
++		return;
++	last = value;
++	greeny_stat(name, value);
++}
++
++} // namespace
++
++void GreenyStart()
++{
++	if (greeny_begin(GreenyDiabloId))
++		std::atexit(greeny_end);
++}
++
++void GreenyGameStart()
++{
++	firstTick = true;
++	lastLevel = lastDepth = lastGold = Unknown;
++}
++
++void GreenyTick()
++{
++	if (!Live())
++		return;
++
++	const Player &player = *MyPlayer;
++	Stat("level", player.getCharacterLevel(), lastLevel);
++	Stat("gold", static_cast<uint32_t>(std::max(player._pGold, 0)), lastGold);
++	uint32_t depth = 0;
++	for (int floor = 1; floor <= LastFloor; floor++) {
++		if (player._pLvlVisited[floor])
++			depth = floor;
++	}
++	Stat("depth", depth, lastDepth);
++
++	// What was already finished in a loaded game is not new.
++	for (size_t i = 0; i < QuestEvents.size(); i++) {
++		const quest_state state = Quests[i]._qactive;
++		if (!firstTick && state == QUEST_DONE && questStates[i] != QUEST_DONE) {
++			greeny_event("quests");
++			greeny_event(QuestEvents[i]);
++		}
++		questStates[i] = state;
++	}
++	firstTick = false;
++}
++
++void GreenyMonsterDied(const Monster &monster)
++{
++	if (!Live() || monster.isPlayerMinion() || (monster.whoHit & (1 << MyPlayer->getId())) == 0)
++		return;
++
++	greeny_event("kills");
++	if (monster.type().type == MT_DIABLO) {
++		greeny_event("diablo");
++		switch (MyPlayer->_pClass) {
++		case HeroClass::Warrior:
++			greeny_event("diablo_warrior");
++			break;
++		case HeroClass::Rogue:
++			greeny_event("diablo_rogue");
++			break;
++		case HeroClass::Sorcerer:
++			greeny_event("diablo_sorcerer");
++			break;
++		default:
++			break;
++		}
++	}
++	if (!monster.isUnique())
++		return;
++	greeny_event("kills_unique");
++	switch (monster.uniqueType) {
++	case UniqueMonsterType::Butcher:
++		greeny_event("butcher");
++		break;
++	case UniqueMonsterType::SkeletonKing:
++		greeny_event("leoric");
++		break;
++	case UniqueMonsterType::Lazarus:
++		greeny_event("lazarus");
++		break;
++	default:
++		break;
++	}
++}
++
++void GreenyPlayerDied(const Player &player)
++{
++	GreenyDid(player, "deaths");
++}
++
++void GreenyItemTaken(const Player &player, const Item &item)
++{
++	if (item._iMagical == ITEM_QUALITY_UNIQUE)
++		GreenyDid(player, "uniques");
++}
++
++void GreenyDid(const Player &player, const char *event)
++{
++	if (Live() && &player == MyPlayer)
++		greeny_event(event);
++}
++
++} // namespace devilution
+diff --git a/Source/greeny_diablo.hpp b/Source/greeny_diablo.hpp
+new file mode 100644
+index 0000000..a0c0161
+--- /dev/null
++++ b/Source/greeny_diablo.hpp
+@@ -0,0 +1,27 @@
++/**
++ * @file greeny_diablo.hpp
++ *
++ * Greeny achievements for DevilutionX (https://github.com/JhondyDario/Greeny).
++ * Every function does nothing when Greeny is not installed.
++ */
++#pragma once
++
++namespace devilution {
++
++struct Item;
++struct Monster;
++struct Player;
++
++/** @brief Starts the session: called once, before anything else. */
++void GreenyStart();
++/** @brief A game (new or loaded) is about to run. */
++void GreenyGameStart();
++/** @brief Called after every game logic step. */
++void GreenyTick();
++void GreenyMonsterDied(const Monster &monster);
++void GreenyPlayerDied(const Player &player);
++void GreenyItemTaken(const Player &player, const Item &item);
++/** @brief A simple counter: something the local player did. */
++void GreenyDid(const Player &player, const char *event);
++
++} // namespace devilution
+diff --git a/Source/inv.cpp b/Source/inv.cpp
+index 4161be5..16fde60 100644
+--- a/Source/inv.cpp
++++ b/Source/inv.cpp
+@@ -21,6 +21,7 @@
+ #include "controls/plrctrls.h"
+ #include "cursor.h"
+ #include "cursor_defs.hpp"
++#include "greeny_diablo.hpp"
+ #include "engine/backbuffer_state.hpp"
+ #include "engine/clx_sprite.hpp"
+ #include "engine/load_cel.hpp"
+@@ -1677,6 +1678,7 @@ void InvGetItem(Player &player, int ii)
+ 
+ 	item._iCreateInfo &= ~CF_PREGEN;
+ 	CheckQuestItem(player, item);
++	GreenyItemTaken(player, item);
+ 	item.updateRequiredStatsCacheForPlayer(player);
+ 
+ 	if (item._itype == ItemType::Gold && GoldAutoPlace(player, item)) {
+@@ -1748,6 +1750,7 @@ void AutoGetItem(Player &player, Item *itemPointer, int ii)
+ 
+ 	item._iCreateInfo &= ~CF_PREGEN;
+ 	CheckQuestItem(player, item);
++	GreenyItemTaken(player, item);
+ 	item.updateRequiredStatsCacheForPlayer(player);
+ 
+ 	bool done;
+diff --git a/Source/items.cpp b/Source/items.cpp
+index a636ae2..dffc376 100644
+--- a/Source/items.cpp
++++ b/Source/items.cpp
+@@ -49,6 +49,7 @@
+ #include "engine/world_tile.hpp"
+ #include "function_ref.hpp"
+ #include "game_mode.hpp"
++#include "greeny_diablo.hpp"
+ #include "headless_mode.hpp"
+ #include "inv.h"
+ #include "inv_iterators.hpp"
+@@ -4416,6 +4417,7 @@ void UseItem(Player &player, item_misc_id mid, SpellID spellID, int spellFrom)
+ 		break;
+ 	case IMISC_BOOK: {
+ 		const uint8_t newSpellLevel = player._pSplLvl[static_cast<int8_t>(spellID)] + 1;
++		GreenyDid(player, "books");
+ 		if (newSpellLevel <= MaxSpellLevel) {
+ 			player._pSplLvl[static_cast<int8_t>(spellID)] = newSpellLevel;
+ 			NetSendCmdParam2(true, CMD_CHANGE_SPELL_LEVEL, static_cast<uint16_t>(spellID), newSpellLevel);
+diff --git a/Source/main.cpp b/Source/main.cpp
+index f7c552b..bf665f7 100644
+--- a/Source/main.cpp
++++ b/Source/main.cpp
+@@ -26,6 +26,7 @@
+ #endif
+ 
+ #include "diablo.h"
++#include "greeny_diablo.hpp"
+ 
+ #if !defined(__APPLE__)
+ extern "C" const char *__asan_default_options() // NOLINT(bugprone-reserved-identifier, readability-identifier-naming)
+@@ -37,7 +38,10 @@ extern "C" const char *__asan_default_options() // NOLINT(bugprone-reserved-iden
+ extern "C" int main(int argc, char **argv)
+ {
+ #ifdef __SWITCH__
+-	switch_romfs_init();
++	switch_romfs_init(argc > 0 ? argv[0] : nullptr);
++	// The homebrew menu and HOME menu forwarders may add the path of the .nro again: it is not an option.
++	while (argc > 1 && argv[argc - 1][0] != '-')
++		argc--;
+ 	switch_enable_network();
+ #ifdef PACKET_ENCRYPTION
+ 	randombytes_switchrandom_init();
+@@ -58,6 +62,7 @@ extern "C" int main(int argc, char **argv)
+ #ifdef GPERF_HEAP_MAIN
+ 	HeapProfilerStart("main");
+ #endif
++	devilution::GreenyStart();
+ 	const int result = devilution::DiabloMain(argc, argv);
+ #ifdef GPERF_HEAP_MAIN
+ 	HeapProfilerStop();
+diff --git a/Source/monster.cpp b/Source/monster.cpp
+index 7e2ad82..4b600a0 100644
+--- a/Source/monster.cpp
++++ b/Source/monster.cpp
+@@ -56,6 +56,7 @@
+ #include "engine/world_tile.hpp"
+ #include "function_ref.hpp"
+ #include "game_mode.hpp"
++#include "greeny_diablo.hpp"
+ #include "headless_mode.hpp"
+ #include "inv.h"
+ #include "items.h"
+@@ -4006,6 +4007,7 @@ void MonsterDeath(Monster &monster, Direction md, bool sendmsg)
+ 		AddPlrMonstExper(monster.level(sgGameInitInfo.nDifficulty), monster.exp(sgGameInitInfo.nDifficulty), monster.whoHit);
+ 
+ 	MonsterKillCounts[monster.type().type]++;
++	GreenyMonsterDied(monster);
+ 	monster.hitPoints = Fixed26_6::fromInt(0);
+ 	// A monster without life no longer blocks the tile it stands on.
+ 	MarkWalkabilityChanged();
+diff --git a/Source/objects.cpp b/Source/objects.cpp
+index 9ef47cc..1d2db27 100644
+--- a/Source/objects.cpp
++++ b/Source/objects.cpp
+@@ -19,6 +19,7 @@
+ #include "debug.h"
+ #endif
+ #include "diablo_msg.hpp"
++#include "greeny_diablo.hpp"
+ #include "engine/backbuffer_state.hpp"
+ #include "engine/load_cel.hpp"
+ #include "engine/load_file.hpp"
+@@ -1897,6 +1898,7 @@ void OperateChest(const Player &player, Object &chest, bool sendLootMsg)
+ 	}
+ 
+ 	PlaySfxLoc(SfxID::ChestOpen, chest.position);
++	GreenyDid(player, "chests");
+ 	chest.selectionRegion = SelectionRegion::None;
+ 	chest._oAnimFrame += 2;
+ 	SetRndSeed(chest._oRndSeed);
+@@ -2128,6 +2130,7 @@ void OperateShrine(Player &player, Object &shrine, SfxID sType)
+ 		return;
+ 
+ 	CloseGoldDrop();
++	GreenyDid(player, "shrines");
+ 
+ 	DiabloGenerator rng(shrine._oRndSeed);
+ 	shrine.selectionRegion = SelectionRegion::None;
+@@ -2513,6 +2516,7 @@ void BreakBarrel(const Player &player, Object &barrel, bool forcebreak, bool sen
+ 	}
+ 
+ 	barrel._oAnimFlag = true;
++	GreenyDid(player, "barrels");
+ 	barrel._oAnimFrame = 1;
+ 	barrel._oAnimDelay = 1;
+ 	barrel._oSolidFlag = false;
+diff --git a/Source/platform/switch/romfs.cpp b/Source/platform/switch/romfs.cpp
+index 45840ad..cb3e6e3 100644
+--- a/Source/platform/switch/romfs.cpp
++++ b/Source/platform/switch/romfs.cpp
+@@ -1,14 +1,52 @@
+ #include "platform/switch/romfs.hpp"
+ 
++#include <cstdint>
++#include <cstdio>
+ #include <cstdlib>
++#include <cstring>
++#include <string>
++
++#include <unistd.h>
+ 
+ extern "C" {
+ #include <switch/runtime/devices/romfs_dev.h>
+ }
+ 
+-void switch_romfs_init()
++namespace {
++
++// Greeny: a HOME menu forwarder starts the .nro with the working folder at the SD root, and some pass its path
++// without "sdmc:", so romfsInit() can't find the data inside the .nro. Read the romfs offset from the .nro and
++// mount it from that path.
++bool MountOwnRomfs(const std::string &path)
++{
++	std::FILE *f = std::fopen(path.c_str(), "rb");
++	if (f == nullptr)
++		return false;
++	uint32_t nroSize = 0;
++	uint64_t offset = 0;
++	uint64_t size = 0;
++	char magic[4] = {};
++	const bool ok = std::fseek(f, 0x18, SEEK_SET) == 0 && std::fread(&nroSize, 4, 1, f) == 1
++	    && std::fseek(f, nroSize, SEEK_SET) == 0 && std::fread(magic, 4, 1, f) == 1 && std::memcmp(magic, "ASET", 4) == 0
++	    && std::fseek(f, nroSize + 0x28, SEEK_SET) == 0 && std::fread(&offset, 8, 1, f) == 1 && std::fread(&size, 8, 1, f) == 1
++	    && size > 0;
++	std::fclose(f);
++	return ok && R_SUCCEEDED(romfsMountFromFsdev(path.c_str(), static_cast<uint64_t>(nroSize) + offset, "romfs"));
++}
++
++} // namespace
++
++void switch_romfs_init(const char *nroPath)
+ {
+-	Result res = romfsInit();
+-	if (R_SUCCEEDED(res))
++	std::string path;
++	if (nroPath != nullptr && nroPath[0] != '\0') {
++		const char *colon = std::strstr(nroPath, ":/");
++		path = std::string("sdmc:") + (colon != nullptr ? colon + 1 : nroPath);
++		const size_t slash = path.rfind('/');
++		if (slash != std::string::npos && slash > 5)
++			chdir(path.substr(0, slash).c_str());
++	}
++
++	if (R_SUCCEEDED(romfsInit()) || MountOwnRomfs(path) || MountOwnRomfs("sdmc:/switch/diablo/diablo.nro"))
+ 		atexit([]() { romfsExit(); });
+-}
+\ No newline at end of file
++}
+diff --git a/Source/platform/switch/romfs.hpp b/Source/platform/switch/romfs.hpp
+index cf39ca7..74ad2c5 100644
+--- a/Source/platform/switch/romfs.hpp
++++ b/Source/platform/switch/romfs.hpp
+@@ -1,2 +1,7 @@
+ #pragma once
+-void switch_romfs_init();
++
++/**
++ * @brief Goes to the folder of the .nro and mounts the data inside it.
++ * @param nroPath argv[0]
++ */
++void switch_romfs_init(const char *nroPath);
+diff --git a/Source/player.cpp b/Source/player.cpp
+index 0f6892f..daad0bd 100644
+--- a/Source/player.cpp
++++ b/Source/player.cpp
+@@ -32,6 +32,7 @@
+ #include "engine/world_tile.hpp"
+ #include "game_mode.hpp"
+ #include "gamemenu.h"
++#include "greeny_diablo.hpp"
+ #include "headless_mode.hpp"
+ #include "help.h"
+ #include "inv_iterators.hpp"
+@@ -2641,6 +2642,7 @@ void StartPlayerKill(Player &player, DeathReason deathReason)
+ 		return;
+ 	}
+ 
++	GreenyPlayerDied(player);
+ 	if (&player == MyPlayer) {
+ 		NetSendCmdParam1(true, CMD_PLRDEAD, static_cast<uint16_t>(deathReason));
+ 		gamemenu_off();
