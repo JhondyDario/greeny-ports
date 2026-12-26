@@ -5,8 +5,8 @@
 #   /greeny  this repository
 #   /in      optional: icon.jpg (the cover from the Greeny catalog)
 #   /out     where the finished port goes
-# The game data is not built in: put pak0.pak (shareware, free to share) or the pak0.pak and pak1.pak of your
-# own copy in the id1 folder, next to the .nro.
+# The game data is not built in: copy the Id1 folder of your own copy, or the folder with the free shareware
+# PAK0.PAK, next to the .nro. The port finds the file and puts it in id1.
 set -euo pipefail
 cd /src
 git apply --whitespace=nowarn /greeny/quake/greeny.patch

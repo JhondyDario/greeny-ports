@@ -19,8 +19,8 @@ happens in the game. Nothing else changes. No game data is included in this repo
 | [`perfectdark`](perfectdark) | Perfect Dark | [fgsfds/perfect_dark](https://github.com/fgsfdsfgs/perfect_dark) | Your own ROM (NTSC final) | 31 |
 | [`doom`](doom) | Doom | [WinterMute/chocolate-doom](https://github.com/WinterMute/chocolate-doom) (branch `switch-port`), on [Chocolate Doom](https://github.com/chocolate-doom/chocolate-doom) | `doom1.wad` (shareware, free) or your own `doom.wad` | 31 |
 | [`wolf3d`](wolf3d) | Wolfenstein 3D | [Thorhax/Wolf4SDL-NX-Modern](https://github.com/Thorhax/Wolf4SDL-NX-Modern), on Wolf4SDL | Nothing (shareware Episode 1 included) or your own copy | 36 |
-| [`quake`](quake) | Quake | [Thorhax/Quakespasm-NX-Modern](https://github.com/Thorhax/Quakespasm-NX-Modern), on QuakeSpasm | `pak0.pak` (shareware, free) or your own copy | 37 |
-| [`quake2`](quake2) | Quake II | [Thorhax/Quake2-NX-Modern](https://github.com/Thorhax/Quake2-NX-Modern), on [Yamagi Quake II](https://github.com/yquake2/yquake2) | The `baseq2` files of your own copy | 40 |
+| [`quake`](quake) | Quake | [Thorhax/Quakespasm-NX-Modern](https://github.com/Thorhax/Quakespasm-NX-Modern), on QuakeSpasm | The free shareware version or your own copy | 37 |
+| [`quake2`](quake2) | Quake II | [Thorhax/Quake2-NX-Modern](https://github.com/Thorhax/Quake2-NX-Modern), on [Yamagi Quake II](https://github.com/yquake2/yquake2) | The free demo or your own copy | 40 |
 | [`tyrian`](tyrian) | Tyrian | [theflippedbit/opentyrian-nx](https://github.com/theflippedbit/opentyrian-nx), on [OpenTyrian](https://github.com/opentyrian/opentyrian) | Nothing (freeware) | 37 |
 | [`diablo`](diablo) | Diablo | [diasurgical/DevilutionX](https://github.com/diasurgical/DevilutionX) | `DIABDAT.MPQ` from your own copy | 40 |
 | [`smw`](smw) | Super Mario World | [snesrev/smw](https://github.com/snesrev/smw) | Your own ROM (USA) | 39 |
@@ -46,10 +46,19 @@ From the [latest release](https://github.com/JhondyDario/greeny-ports/releases/l
   Episode 1 is inside. With **your own** full copy, put its `.wl6` files in `sdmc:/switch/wolf3d/` and open
   `wolf3d-full.nro` instead.
 - **Tyrian**: download `tyrian-greeny.zip`, extract it to `sdmc:/switch/` and play. It's freeware, everything is inside.
-- **Quake**: download `quake-greeny.zip`, extract it to `sdmc:/switch/`, and put `pak0.pak` (the free shareware version,
-  or `pak0.pak` and `pak1.pak` from **your own** copy) in `sdmc:/switch/quake/id1/`. No game data is included.
-- **Quake II**: download `quake2-greeny.zip`, extract it to `sdmc:/switch/`, and copy the `.pak` files and the `video` and
-  `players` folders of **your own** copy into `sdmc:/switch/quake2/baseq2/`. Don't replace the `game.so` that is there.
+- **Quake**: download `quake-greeny.zip` and extract it to `sdmc:/switch/`. Then add the game, one of these two:
+  - **Free (Episode 1)**: download `Quake (Shareware).zip` from
+    [this page](https://buildbot.libretro.com/assets/cores/Quake/), extract it and copy its `Quake` folder to `sdmc:/switch/`.
+  - **Your own copy**: on Steam, copy the folder `steamapps/common/Quake/Id1` (not the one inside `rerelease`) to
+    `sdmc:/switch/quake/`.
+- **Quake II**: download `quake2-greeny.zip` and extract it to `sdmc:/switch/`. Then add the game, one of these two:
+  - **Free (demo, 3 maps)**: download `Quake II (Demo).zip` from
+    [this page](https://buildbot.libretro.com/assets/cores/Quake%20II/), extract it and copy its `Q2demo` folder to `sdmc:/switch/`.
+  - **Your own copy**: on Steam, copy the folder `steamapps/common/Quake 2/baseq2` (not the one inside `rerelease`) to
+    `sdmc:/switch/quake2/`.
+
+  Both ports find the game files by themselves and put them in their place the first time you open them. If something is
+  missing, they say what. The free versions don't have every level, so some achievements need the full game.
 - **Diablo**: download `diablo-greeny.zip`, extract it to `sdmc:/switch/`, and put the `DIABDAT.MPQ` of **your own** copy
   in `sdmc:/switch/diablo/`. The shareware `spawn.mpq` also works, but it only has the first two floors.
 
@@ -73,7 +82,7 @@ sdmc:/switch/perfectdark/perfectdark.nro + data/pd.ntsc-final.z64
 sdmc:/switch/doom/doom.nro              + doom1.wad or doom.wad
 sdmc:/switch/wolf3d/wolf3d.nro          + wolf3d-full.nro
 sdmc:/switch/quake/quake.nro            + quakespasm.pak, id1/
-sdmc:/switch/quake2/quake2.nro          + ref_*.so, baseq2/
+sdmc:/switch/quake2/quake2.nro          + baseq2/
 sdmc:/switch/tyrian/tyrian.nro          + data/
 sdmc:/switch/diablo/diablo.nro          + DIABDAT.MPQ
 sdmc:/switch/smw/smw.nro                + smw.ini, smw_assets.dat
@@ -90,6 +99,14 @@ your photos, or close the port first.
 **For new ports:** keep this rule (a lowercase folder and `.nro` with the same name, no spaces), go to the `.nro`'s
 folder at startup (`chdir` to the folder of `argv[0]`), ignore extra `.nro` arguments, and if the game data lives in
 the `.nro`'s romfs, mount it by hand when `romfsInit()` fails (see `cavestory/greeny.patch`).
+
+Check the controls before you share it, with a clean SD folder and no old settings file: every button, both sticks,
+the triggers and **+** to open the menu. Three things break them on Switch and not on PC:
+
+- The controllers may be off by default, because the PC version starts with the keyboard (see `smw/greeny.patch`).
+- SDL names the buttons by position: `SDL_CONTROLLER_BUTTON_A` is the button at the bottom, **B** on the console.
+- SDL always lists eight controllers, connected or not, and doesn't report the first movement of each stick (see
+  `quake2/greeny.patch`).
 
 ## Build it (Windows)
 
@@ -122,8 +139,7 @@ Rust for the project's analyzer, and translates the game to C from `in/rom.sfc`)
 
 These need no game files to build: `wolf3d` (Thorhax/Wolf4SDL-NX-Modern at `5c92012552be5c3939dea530386f407be9c1642e`),
 `quake` (Thorhax/Quakespasm-NX-Modern at `0d0b39022c8b7689760018d5e24035081f62023f`), `quake2`
-(Thorhax/Quake2-NX-Modern at `b8e06c9a46798aba621bfa347c73bff6685bf9dc`; its `build.sh` downloads and builds
-[libsolder](https://github.com/fgsfdsfgs/libsolder)), `tyrian` (theflippedbit/opentyrian-nx at
+(Thorhax/Quake2-NX-Modern at `b8e06c9a46798aba621bfa347c73bff6685bf9dc`), `tyrian` (theflippedbit/opentyrian-nx at
 `b4198a9516ba534451a4f42b654a6a773d8e1d8c`) and `diablo` (diasurgical/DevilutionX at
 `7215ce74272650e14a5250b7ab42360d8629c010`; it downloads its libraries while building).
 

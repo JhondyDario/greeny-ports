@@ -1,8 +1,17 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 66c7f75..a365dd8 100644
+index 66c7f75..8133956 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -206,7 +206,7 @@ if(NINTENDO_SWITCH)
+@@ -199,14 +199,14 @@ if(NINTENDO_SWITCH)
+ 	set(OPENGL_opengl_LIBRARY "${DEVKITPRO}/portlibs/switch/lib/libglapi.a;${DEVKITPRO}/portlibs/switch/lib/libdrm_nouveau.a")
+ 	set(OPENGL_glx_LIBRARY "${DEVKITPRO}/portlibs/switch/lib/libEGL.a")
+ 	set(VULKAN_SUPPORT OFF) # not yet
+-	# enable "fake" dynamic linking
+-	include("${DEVKITPRO}/portlibs/switch/share/SolderShim.cmake")
++	# nothing is loaded at run time (see embed_module below)
++	set(CMAKE_DL_LIBS "")
+ 	# enable nxlink if debugging
+ 	if(CMAKE_BUILD_TYPE STREQUAL "Debug")
  		add_definitions(-DDEBUG_NXLINK)
  	endif()
  	# set some metadata fields
@@ -11,7 +20,15 @@ index 66c7f75..a365dd8 100644
  	set(NX_APP_AUTHOR "Thorhax")
  	set(NX_APP_VERSION "8.21 NX")
  endif()
-@@ -405,6 +405,7 @@ set(Game-Source
+@@ -357,6 +357,7 @@ set(Backends-NX-Source
+ 	${BACKENDS_SRC_DIR}/unix/signalhandler.c
+ 	${BACKENDS_SRC_DIR}/unix/system.c
+ 	${BACKENDS_SRC_DIR}/nx/system.c
++	${BACKENDS_SRC_DIR}/nx/modules.c
+ 	${BACKENDS_SRC_DIR}/nx/shared/hunk.c
+ 	)
+ 
+@@ -405,6 +406,7 @@ set(Game-Source
  	${GAME_SRC_DIR}/g_cmds.c
  	${GAME_SRC_DIR}/g_combat.c
  	${GAME_SRC_DIR}/g_func.c
@@ -19,7 +36,7 @@ index 66c7f75..a365dd8 100644
  	${GAME_SRC_DIR}/g_items.c
  	${GAME_SRC_DIR}/g_main.c
  	${GAME_SRC_DIR}/g_misc.c
-@@ -533,6 +534,7 @@ set(Client-Source
+@@ -533,6 +535,7 @@ set(Client-Source
  	${COMMON_SRC_DIR}/unzip/ioapi.c
  	${COMMON_SRC_DIR}/unzip/miniz.c
  	${COMMON_SRC_DIR}/unzip/unzip.c
@@ -27,7 +44,7 @@ index 66c7f75..a365dd8 100644
  	${SERVER_SRC_DIR}/sv_cmd.c
  	${SERVER_SRC_DIR}/sv_conless.c
  	${SERVER_SRC_DIR}/sv_entities.c
-@@ -572,6 +574,7 @@ set(Client-Header
+@@ -572,6 +575,7 @@ set(Client-Header
  	${COMMON_SRC_DIR}/unzip/miniz.h
  	${COMMON_SRC_DIR}/unzip/minizconf.h
  	${COMMON_SRC_DIR}/unzip/unzip.h
@@ -35,7 +52,7 @@ index 66c7f75..a365dd8 100644
  	${SERVER_SRC_DIR}/header/server.h
  	)
  
-@@ -596,6 +599,7 @@ set(Server-Source
+@@ -596,6 +600,7 @@ set(Server-Source
  	${COMMON_SRC_DIR}/unzip/ioapi.c
  	${COMMON_SRC_DIR}/unzip/miniz.c
  	${COMMON_SRC_DIR}/unzip/unzip.c
@@ -43,7 +60,7 @@ index 66c7f75..a365dd8 100644
  	${SERVER_SRC_DIR}/sv_cmd.c
  	${SERVER_SRC_DIR}/sv_conless.c
  	${SERVER_SRC_DIR}/sv_entities.c
-@@ -619,6 +623,7 @@ set(Server-Header
+@@ -619,6 +624,7 @@ set(Server-Header
  	${COMMON_SRC_DIR}/unzip/miniz.h
  	${COMMON_SRC_DIR}/unzip/minizconf.h
  	${COMMON_SRC_DIR}/unzip/unzip.h
@@ -51,8 +68,269 @@ index 66c7f75..a365dd8 100644
  	${SERVER_SRC_DIR}/header/server.h
  	)
  
+@@ -744,7 +750,6 @@ set(SOFT-Header
+ # filter out some stuff that gets linked in from the main executable on Switch
+ if(NINTENDO_SWITCH)
+ 	list(APPEND yquake2LibFlags ${yquake2LinkerFlags})
+-	list(REMOVE_ITEM yquake2LibFlags "-lsolder" "-lsolderd")
+ else()
+ 	list(APPEND yquake2LibFlags ${yquake2LinkerFlags})
+ 	list(APPEND yquake2GL1LinkerFlags ${yquake2OpenGLLinkerFlags} ${yquake2SDLLinkerFlags})
+@@ -802,8 +807,15 @@ if(NOT CMAKE_CROSSCOMPILING)
+ 	endif()
+ endif()
+ 
++# Greeny: on the Switch the game and the renderers go inside the program (see src/backends/nx/modules.c)
++if(NINTENDO_SWITCH)
++	set(yquake2ModuleType STATIC)
++else()
++	set(yquake2ModuleType MODULE)
++endif()
++
+ # Build the game dynamic library
+-add_library(game MODULE ${Game-Source} ${Game-Header})
++add_library(game ${yquake2ModuleType} ${Game-Source} ${Game-Header})
+ 
+ set_target_properties(game PROPERTIES
+ 		PREFIX ""
+@@ -826,7 +838,7 @@ endif()
+ target_link_libraries(game ${yquake2LibFlags})
+ 
+ # Build the GL1 dynamic library
+-add_library(ref_gl1 MODULE ${GL1-Source} ${GL1-Header} ${REF-Platform-Specific-Source})
++add_library(ref_gl1 ${yquake2ModuleType} ${GL1-Source} ${GL1-Header} ${REF-Platform-Specific-Source})
+ set_target_properties(ref_gl1 PROPERTIES
+ 		PREFIX ""
+ 		LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/release
+@@ -836,7 +848,7 @@ set_target_properties(ref_gl1 PROPERTIES
+ target_link_libraries(ref_gl1 ${yquake2LibFlags} ${yquake2GL1LinkerFlags})
+ 
+ # Build the GL3 dynamic library
+-add_library(ref_gl3 MODULE ${GL3-Source} ${Glad-GL3-Source} ${GL3-Header} ${Glad-GL3-Header} ${REF-Platform-Specific-Source})
++add_library(ref_gl3 ${yquake2ModuleType} ${GL3-Source} ${Glad-GL3-Source} ${GL3-Header} ${Glad-GL3-Header} ${REF-Platform-Specific-Source})
+ set_target_properties(ref_gl3 PROPERTIES
+ 		PREFIX ""
+ 		LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/release
+@@ -847,7 +859,7 @@ target_include_directories(ref_gl3 PRIVATE ${CMAKE_SOURCE_DIR}/src/client/refres
+ target_link_libraries(ref_gl3 ${yquake2LibFlags} ${yquake2GL3LinkerFlags})
+ 
+ # Build the GLES3 dynamic library
+-add_library(ref_gles3 MODULE ${GL3-Source} ${Glad-GLES3-Source} ${GL3-Header} ${Glad-GLES3-Header} ${REF-Platform-Specific-Source})
++add_library(ref_gles3 ${yquake2ModuleType} ${GL3-Source} ${Glad-GLES3-Source} ${GL3-Header} ${Glad-GLES3-Header} ${REF-Platform-Specific-Source})
+ set_target_properties(ref_gles3 PROPERTIES
+ 		PREFIX ""
+ 		#COMPILE_DEFINITIONS "YQ2_GL3_GLES3=1;YQ2_GL3_GLES=1"
+@@ -860,7 +872,7 @@ target_compile_definitions(ref_gles3 PRIVATE YQ2_GL3_GLES3=1 YQ2_GL3_GLES=1)
+ target_link_libraries(ref_gles3 ${yquake2LibFlags} ${yquake2GLES3LinkerFlags})
+ 
+ # Build the soft renderer dynamic library
+-add_library(ref_soft MODULE ${SOFT-Source} ${SOFT-Header} ${REF-Platform-Specific-Source})
++add_library(ref_soft ${yquake2ModuleType} ${SOFT-Source} ${SOFT-Header} ${REF-Platform-Specific-Source})
+ set_target_properties(ref_soft PROPERTIES
+ 		PREFIX ""
+ 		LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/release
+@@ -870,6 +882,32 @@ set_target_properties(ref_soft PROPERTIES
+ target_link_libraries(ref_soft ${yquake2LibFlags} ${yquake2SOFTLinkerFlags})
+ 
+ if(NINTENDO_SWITCH)
++	# One object file for each module: only its entry function is visible, and its variables get their own sections.
++	function(embed_module name entry)
++		set(object ${CMAKE_BINARY_DIR}/embed_${name}.o)
++		set(script ${CMAKE_BINARY_DIR}/embed_${name}.ld)
++		file(WRITE ${script} "SECTIONS {
++	.data.rel.ro : { *(.data.rel.ro .data.rel.ro.*) }
++	q2_${name}_data : { *(.data .data.*) }
++	q2_${name}_bss (NOLOAD) : { *(.bss .bss.* COMMON) }
++}
++")
++		add_custom_command(
++			OUTPUT ${object}
++			COMMAND ${CMAKE_LINKER} -r -T ${script} --whole-archive $<TARGET_FILE:${name}> -o ${object}.tmp
++			COMMAND ${CMAKE_OBJCOPY} --keep-global-symbol=${entry} ${object}.tmp
++			COMMAND ${CMAKE_OBJCOPY} --redefine-sym ${entry}=q2_${name}_entry ${object}.tmp ${object}
++			DEPENDS ${name}
++		)
++		set_source_files_properties(${object} PROPERTIES EXTERNAL_OBJECT true GENERATED true)
++		target_sources(quake2 PRIVATE ${object})
++	endfunction()
++
++	embed_module(game GetGameAPI)
++	embed_module(ref_gl3 GetRefAPI)
++	embed_module(ref_soft GetRefAPI)
++	set_target_properties(ref_gl1 ref_gles3 PROPERTIES EXCLUDE_FROM_ALL true)
++
+ 	add_custom_command(
+ 		TARGET quake2 POST_BUILD
+ 		COMMAND nacptool --create "${NX_APP_TITLE}" "${NX_APP_AUTHOR}" "${NX_APP_VERSION}" "nxquake2.nacp"
+diff --git a/src/backends/nx/modules.c b/src/backends/nx/modules.c
+new file mode 100644
+index 0000000..9a7fffe
+--- /dev/null
++++ b/src/backends/nx/modules.c
+@@ -0,0 +1,97 @@
++/*
++ * The game and the renderers, linked inside the program (Greeny port).
++ *
++ * Every module is joined into one object file with only its entry function visible, and with its variables in two
++ * sections of its own (see CMakeLists.txt). Opening a module puts its variables back as they were at startup, which
++ * is what loading the library again used to do.
++ */
++
++#include <stdlib.h>
++#include <string.h>
++
++#include "modules.h"
++
++#define MODULE(id) \
++	extern void id ## _entry(void); \
++	extern char __start_ ## id ## _data[], __stop_ ## id ## _data[]; \
++	extern char __start_ ## id ## _bss[], __stop_ ## id ## _bss[];
++
++MODULE(q2_game)
++MODULE(q2_ref_gl3)
++MODULE(q2_ref_soft)
++
++#undef MODULE
++#define MODULE(file, id) \
++	{file, (void *)id ## _entry, __start_ ## id ## _data, __stop_ ## id ## _data, \
++		__start_ ## id ## _bss, __stop_ ## id ## _bss, NULL}
++
++static struct
++{
++	const char *file;
++	void *entry;
++	char *data, *data_end;
++	char *bss, *bss_end;
++	char *first;	/* the variables as they were at startup */
++} modules[] = {
++	MODULE("game.so", q2_game),
++	MODULE("ref_gl3.so", q2_ref_gl3),
++	MODULE("ref_soft.so", q2_ref_soft),
++};
++
++void *
++NX_ModuleOpen(const char *path)
++{
++	const char *name = path ? strrchr(path, '/') : NULL;
++	size_t i, size;
++
++	if (!path)
++	{
++		return NULL;
++	}
++
++	name = name ? (name + 1) : path;
++
++	for (i = 0; i < sizeof(modules) / sizeof(modules[0]); i++)
++	{
++		if (strcmp(name, modules[i].file) != 0)
++		{
++			continue;
++		}
++
++		size = modules[i].data_end - modules[i].data;
++
++		if (modules[i].first)
++		{
++			memcpy(modules[i].data, modules[i].first, size);
++		}
++		else if ((modules[i].first = malloc(size + 1)) != NULL)
++		{
++			memcpy(modules[i].first, modules[i].data, size);
++		}
++		else
++		{
++			return NULL;
++		}
++
++		memset(modules[i].bss, 0, modules[i].bss_end - modules[i].bss);
++		return &modules[i];
++	}
++
++	return NULL;
++}
++
++void *
++NX_ModuleEntry(void *module)
++{
++	size_t i;
++
++	for (i = 0; i < sizeof(modules) / sizeof(modules[0]); i++)
++	{
++		if (module == &modules[i])
++		{
++			return modules[i].entry;
++		}
++	}
++
++	return NULL;
++}
+diff --git a/src/backends/nx/modules.h b/src/backends/nx/modules.h
+new file mode 100644
+index 0000000..ef79423
+--- /dev/null
++++ b/src/backends/nx/modules.h
+@@ -0,0 +1,24 @@
++/*
++ * The game and the renderers, linked inside the program (Greeny port). The original port loads them from game.so and
++ * ref_*.so; here there are no loose files to copy or to mix up. These names stand in for the ones of dlfcn.h.
++ */
++
++#ifndef NX_MODULES_H
++#define NX_MODULES_H
++
++#define RTLD_LAZY 0
++#define RTLD_NOW 0
++#define RTLD_DEFAULT NULL
++
++#define dlopen(path, flags) NX_ModuleOpen(path)
++#define dlsym(handle, sym) NX_ModuleEntry(handle)
++#define dlclose(handle) 0
++#define dlerror() "it is not in this program"
++
++/* `path` ends in game.so, ref_gl3.so or ref_soft.so. NULL when there is no such module. */
++void *NX_ModuleOpen(const char *path);
++
++/* GetGameAPI or GetRefAPI */
++void *NX_ModuleEntry(void *module);
++
++#endif
+diff --git a/src/backends/nx/system.c b/src/backends/nx/system.c
+index 73c2bc3..cef72b9 100644
+--- a/src/backends/nx/system.c
++++ b/src/backends/nx/system.c
+@@ -28,7 +28,6 @@
+ #include "../../common/header/common.h"
+ 
+ #include <switch.h>
+-#include <solder.h>
+ 
+ #ifdef DEBUG
+ #include <unistd.h>
+@@ -76,13 +75,6 @@ Sys_NX_Init(void)
+ 	nxlinkStdio();
+ 	#endif
+ 
+-	/* init dynamic loader immediately afterwards */
+-	if (solder_init(0) < 0)
+-	{
+-		fprintf(stderr, "solder init failed: %s\n", solder_dlerror());
+-		return false;
+-	}
+-
+ 	/* set applet callback */
+ 	appletSetFocusHandlingMode(AppletFocusHandlingMode_NoSuspend);
+ 	appletHook(&applet_cookie, Applet_Callback, NULL);
+@@ -97,7 +89,6 @@ Sys_NX_Shutdown(void)
+ {
+ 	appletUnhook(&applet_cookie);
+ 	appletUnlockExit();
+-	solder_quit();
+ #ifdef DEBUG
+ 	if (nxlink_sock >= 0)
+ 		close(nxlink_sock);
 diff --git a/src/backends/unix/main.c b/src/backends/unix/main.c
-index 19c7538..2ae127c 100644
+index 19c7538..2692a26 100644
 --- a/src/backends/unix/main.c
 +++ b/src/backends/unix/main.c
 @@ -35,6 +35,7 @@
@@ -67,7 +345,7 @@ index 19c7538..2ae127c 100644
  		return 1;
  #endif
  
-+	Greeny_Start(argv[0]);
++	Greeny_Start(argc > 0 ? argv[0] : NULL);
 +
 +#ifdef __SWITCH__
 +	// The homebrew menu and HOME menu forwarders may add the path of the .nro again: it is not an option.
@@ -80,6 +358,213 @@ index 19c7538..2ae127c 100644
 +
  	// register signal handler
  	registerHandler();
+ 
+diff --git a/src/backends/unix/system.c b/src/backends/unix/system.c
+index 8a6b422..08106b0 100644
+--- a/src/backends/unix/system.c
++++ b/src/backends/unix/system.c
+@@ -45,13 +45,7 @@
+ 
+ #ifdef __SWITCH__
+ #include <switch.h>
+-#define SOLDER_LIBDL_COMPAT
+-#include <solder.h>
+-// no need to autoload deps
+-#undef RTLD_LAZY
+-#define RTLD_LAZY (SOLDER_LAZY | SOLDER_NO_AUTOLOAD)
+-#else
+-#include <dlfcn.h>
++#include "../nx/modules.h"
+ #endif
+ 
+ #include "../../common/header/common.h"
+@@ -446,6 +440,16 @@ Sys_GetGameAPI(void *parms)
+ 
+ 	Com_Printf("Loading library: %s\n", gamename);
+ 
++#ifdef __SWITCH__
++	/* it is inside the program */
++	game_library = dlopen(gamename, RTLD_NOW);
++	GetGameAPI = (void *)dlsym(game_library, "GetGameAPI");
++	(void)path;
++	(void)str_p;
++	(void)name;
++	return GetGameAPI ? GetGameAPI(parms) : NULL;
++#endif
++
+ 	/* now run through the search paths */
+ 	path = NULL;
+ 
+diff --git a/src/client/cl_keyboard.c b/src/client/cl_keyboard.c
+index d23ca83..dd99452 100644
+--- a/src/client/cl_keyboard.c
++++ b/src/client/cl_keyboard.c
+@@ -912,6 +912,47 @@ Key_Bind_f(void)
+ /*
+  * Writes lines containing "bind key value"
+  */
++#ifdef __SWITCH__
++/*
++ * Greeny: every button of the controller does something from the first time, and also with the config.cfg of a PC in
++ * the baseq2 folder (it starts with "unbindall"). It runs after the configs, and what the player chose is left alone.
++ */
++void
++Key_PadDefaults(void)
++{
++	static const struct
++	{
++		int key;
++		char *command;
++	} pad[] = {
++		{K_TRIG_RIGHT, "+attack"},
++		{K_TRIG_LEFT, "+moveup"},
++		{K_BTN_A, "+moveup"},
++		{K_BTN_B, "+movedown"},
++		{K_BTN_X, "weapnext"},
++		{K_BTN_Y, "weapprev"},
++		{K_SHOULDER_LEFT, "+movedown"},
++		{K_SHOULDER_RIGHT, "invuse"},
++		{K_STICK_LEFT, "+movedown"},
++		{K_STICK_RIGHT, "centerview"},
++		{K_DPAD_UP, "inven"},
++		{K_DPAD_LEFT, "invprev"},
++		{K_DPAD_RIGHT, "invnext"},
++		{K_DPAD_DOWN, "invdrop"},
++		{K_BTN_BACK, "cmd help"},
++	};
++	size_t i;
++
++	for (i = 0; i < sizeof(pad) / sizeof(pad[0]); i++)
++	{
++		if (!keybindings[pad[i].key] || !keybindings[pad[i].key][0])
++		{
++			Key_SetBinding(pad[i].key, pad[i].command);
++		}
++	}
++}
++#endif
++
+ void
+ Key_WriteBindings(FILE *f)
+ {
+diff --git a/src/client/input/sdl.c b/src/client/input/sdl.c
+index e2e0aca..4b997be 100644
+--- a/src/client/input/sdl.c
++++ b/src/client/input/sdl.c
+@@ -551,10 +551,18 @@ IN_TranslateGamepadBtnToQ2Key(int btn)
+ 	switch( btn )
+ 	{
+ 		// case SDL_CONTROLLER_BUTTON_A : return K_BTN_A;
++#ifdef __SWITCH__
++		/* SDL names them by their place; here every button is the one that is printed on it */
++		MY_BTN_CASE(A,BTN_B)
++		MY_BTN_CASE(B,BTN_A)
++		MY_BTN_CASE(X,BTN_Y)
++		MY_BTN_CASE(Y,BTN_X)
++#else
+ 		MY_BTN_CASE(A,BTN_A)
+ 		MY_BTN_CASE(B,BTN_B)
+ 		MY_BTN_CASE(X,BTN_X)
+ 		MY_BTN_CASE(Y,BTN_Y)
++#endif
+ 		MY_BTN_CASE(LEFTSHOULDER,SHOULDER_LEFT)
+ 		MY_BTN_CASE(RIGHTSHOULDER,SHOULDER_RIGHT)
+ 		MY_BTN_CASE(LEFTSTICK,STICK_LEFT)
+@@ -911,6 +919,16 @@ IN_Update(void)
+ 	}
+ 
+ #ifdef __SWITCH__
++	// SDL keeps the first movement of each stick to itself until something else is pressed,
++	// so the position of the sticks is read every frame instead of waiting for the event.
++	if (controller && !cl_paused->value && cls.key_dest == key_game)
++	{
++		joystick_left_x = SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_LEFTX);
++		joystick_left_y = SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_LEFTY);
++		joystick_right_x = SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_RIGHTX);
++		joystick_right_y = SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_RIGHTY);
++	}
++
+ 	// update gyro sensors
+ 	IN_UpdateSixaxis();
+ #endif
+@@ -1633,7 +1651,12 @@ IN_Controller_Init(qboolean notify_user)
+ 	SDL_Joystick *joystick = NULL;
+ 	SDL_bool is_controller = SDL_FALSE;
+ 
++#ifdef __SWITCH__
++	/* + opens the menu, like in the other games of the console */
++	cvar = Cvar_Get("in_sdlbackbutton", "1", CVAR_ARCHIVE);
++#else
+ 	cvar = Cvar_Get("in_sdlbackbutton", "0", CVAR_ARCHIVE);
++#endif
+ 	if (cvar)
+ 	{
+ 		switch ((int)cvar->value)
+diff --git a/src/client/menu/menu.c b/src/client/menu/menu.c
+index 0ff5aac..8db3663 100644
+--- a/src/client/menu/menu.c
++++ b/src/client/menu/menu.c
+@@ -301,6 +301,10 @@ Default_MenuKey(menuframework_s *m, int key)
+     switch (menu_key)
+     {
+     case K_ESCAPE:
++#ifdef __SWITCH__
++        if (m_menudepth == 1 && cls.state == ca_disconnected)
++            return NULL; /* Greeny: with no game running there is only the console behind, and it needs a keyboard */
++#endif
+         M_PopMenu();
+         return menu_out_sound;
+ 
+@@ -2220,6 +2224,7 @@ ControlsResetDefaultsFunc(void *unused)
+     Cbuf_AddText("gyro_pitchsensitivity 2.0\n");
+     Cbuf_AddText("gyro_mode 0\n");
+     Cbuf_Execute();
++    Key_PadDefaults();
+ #endif
+ 
+     ControlsSetMenuItemValues();
+diff --git a/src/client/vid/vid.c b/src/client/vid/vid.c
+index e4bb20f..707b6f5 100644
+--- a/src/client/vid/vid.c
++++ b/src/client/vid/vid.c
+@@ -327,6 +327,11 @@ VID_GetRendererLibPath(const char *renderer, char *path, size_t len)
+ qboolean
+ VID_HasRenderer(const char *renderer)
+ {
++#ifdef __SWITCH__
++	/* they are inside the program */
++	return !strcmp(renderer, "gl3") || !strcmp(renderer, "soft");
++#endif
++
+ 	char reflib_path[MAX_OSPATH] = {0};
+ 	VID_GetRendererLibPath(renderer, reflib_path, sizeof(reflib_path));
+ 
+diff --git a/src/common/frame.c b/src/common/frame.c
+index fdb38bb..e3f3988 100644
+--- a/src/common/frame.c
++++ b/src/common/frame.c
+@@ -223,6 +223,10 @@ void Qcommon_ExecConfigs(qboolean gameStartUp)
+ 	}
+ 
+ 	Cbuf_Execute();
++
++#if defined(__SWITCH__) && !defined(DEDICATED_ONLY)
++	Key_PadDefaults();
++#endif
+ }
+ 
+ static qboolean checkForHelp(int argc, char **argv)
+diff --git a/src/common/header/common.h b/src/common/header/common.h
+index 150d3a9..526fac5 100644
+--- a/src/common/header/common.h
++++ b/src/common/header/common.h
+@@ -840,6 +840,7 @@ void Sys_SetHighDPIMode(void);
+ #ifdef __SWITCH__
+ qboolean Sys_NX_Init(void);
+ void Sys_NX_Shutdown(void);
++void Key_PadDefaults(void);
+ void Sys_NX_OnScreenKeyboard(char *out, const int out_len);
+ #endif
  
 diff --git a/src/common/header/greeny.h b/src/common/header/greeny.h
 new file mode 100644
@@ -478,10 +963,10 @@ index 5db8d92..8515648 100644
  	{
 diff --git a/src/server/greeny_q2.c b/src/server/greeny_q2.c
 new file mode 100644
-index 0000000..bdefef3
+index 0000000..4b66912
 --- /dev/null
 +++ b/src/server/greeny_q2.c
-@@ -0,0 +1,90 @@
+@@ -0,0 +1,106 @@
 +/*
 + * Greeny achievements for Yamagi Quake II (https://github.com/JhondyDario/Greeny).
 + *
@@ -512,6 +997,7 @@ index 0000000..bdefef3
 +
 +#define GREENY_IMPLEMENTATION
 +#include "../common/header/greeny.h"
++#include "header/greeny_data.h"
 +#include "header/server.h"
 +#include "header/greeny_q2.h"
 +
@@ -520,26 +1006,41 @@ index 0000000..bdefef3
 +
 +#define GREENY_Q2_ID "0500000000000022"
 +
++static const char missing_en[] =
++	"\n  Quake II needs the file pak0.pak of the game.\n\n\n"
++	"  FREE: the demo (the first three maps)\n\n"
++	"  1. On your PC, open   buildbot.libretro.com/assets/cores/Quake II/\n"
++	"  2. Download the file  Quake II (Demo).zip  and extract it.\n"
++	"  3. Copy the  Q2demo  folder that comes out to the  switch  folder of the SD.\n\n\n"
++	"  YOUR OWN COPY (Steam or GOG): the whole game\n\n"
++	"  Copy the  baseq2  folder of the game to   sdmc:/switch/quake2/\n"
++	"  (the original one, not the one inside  rerelease )\n\n\n"
++	"  Press + to exit.";
++static const char missing_es[] =
++	"\n  A Quake II le falta el archivo pak0.pak del juego.\n\n\n"
++	"  GRATIS: la demo (los tres primeros mapas)\n\n"
++	"  1. En tu PC abre      buildbot.libretro.com/assets/cores/Quake II/\n"
++	"  2. Descarga           Quake II (Demo).zip  y descomprime el archivo.\n"
++	"  3. Copia la carpeta   Q2demo  que sale a la carpeta  switch  de la SD.\n\n\n"
++	"  TU PROPIA COPIA (Steam o GOG): el juego completo\n\n"
++	"  Copia la carpeta  baseq2  del juego a   sdmc:/switch/quake2/\n"
++	"  (la original, no la que hay dentro de  rerelease )\n\n\n"
++	"  Pulsa + para salir.";
++
 +static qboolean cheated;
 +
 +void
 +Greeny_Start(const char *program)
 +{
-+	/* A HOME menu forwarder starts the .nro with the working folder at the SD root:
-+	   go to the folder of the .nro, where baseq2 lives. */
-+	char dir[MAX_OSPATH];
-+	char *slash;
++	static const char *const extra[] = {"players", "video", "music", NULL};
 +
-+	if (program && strlen(program) < sizeof(dir))
++	greeny_home(program, "sdmc:/switch/quake2");
++
++	if (!greeny_data_find(BASEDIRNAME, "pics/colormap.pcx", "quake|q2|baseq2", extra))
 +	{
-+		strcpy(dir, program);
-+		slash = strrchr(dir, '/');
-+
-+		if (slash && (slash != dir))
-+		{
-+			*slash = '\0';
-+			chdir(dir);
-+		}
++		greeny_say(missing_en, missing_es);
++		Sys_NX_Shutdown();
++		exit(0);
 +	}
 +
 +	if (greeny_begin(GREENY_Q2_ID))
@@ -572,6 +1073,223 @@ index 0000000..bdefef3
 +
 +	greeny_event(name);
 +}
+diff --git a/src/server/header/greeny_data.h b/src/server/header/greeny_data.h
+new file mode 100644
+index 0000000..12536ec
+--- /dev/null
++++ b/src/server/header/greeny_data.h
+@@ -0,0 +1,211 @@
++/*
++ * Finds the data of the original game on the SD card, and says clearly what is missing when it is not there.
++ * Part of the Greeny ports (https://github.com/JhondyDario/greeny-ports). MIT license.
++ *
++ * People leave the .pak files in many places: next to the .nro, inside the folder of the .zip they came in, in a
++ * folder of their own inside /switch. greeny_data_find() looks in the folder of the port and in the folders with a
++ * similar name next to it, checks what the .pak has inside, and moves it to its place.
++ */
++#ifndef GREENY_DATA_H
++#define GREENY_DATA_H
++
++#include <switch.h>
++#include <ctype.h>
++#include <dirent.h>
++#include <stdio.h>
++#include <string.h>
++#include <strings.h>
++#include <sys/stat.h>
++#include <unistd.h>
++
++/* Goes to the folder of the .nro, where the game files live. A HOME menu forwarder starts the .nro with the working
++ * folder at the SD root, and some launchers don't say where it is: then it goes to the usual folder. */
++static void greeny_home (const char *program, const char *usual)
++{
++	char dir[512], *slash;
++
++	if (program && strlen (program) < sizeof (dir))
++	{
++		strcpy (dir, program);
++		slash = strrchr (dir, '/');
++		if (slash && slash != dir)
++		{
++			*slash = 0;
++			if (chdir (dir) == 0 && dir[strlen (dir) - 1] != ':')
++				return;
++		}
++	}
++	if (chdir (usual) != 0)
++		chdir ("sdmc:/");
++}
++
++/* 1 when the .pak has a file with that name inside */
++static int greeny_pak_has (const char *pak, const char *entry)
++{
++	unsigned char h[12], e[64];
++	unsigned int at, size, i;
++	int found = 0;
++	FILE *f = fopen (pak, "rb");
++
++	if (!f)
++		return 0;
++	if (fread (h, 1, 12, f) == 12 && !memcmp (h, "PACK", 4))
++	{
++		at = h[4] | h[5] << 8 | h[6] << 16 | (unsigned int)h[7] << 24;
++		size = h[8] | h[9] << 8 | h[10] << 16 | (unsigned int)h[11] << 24;
++		if (fseek (f, (long)at, SEEK_SET) == 0)
++			for (i = 0; i < size / 64 && i < 20000 && !found && fread (e, 1, 64, f) == 64; i++)
++				found = !strncmp ((const char *)e, entry, 56);
++	}
++	fclose (f);
++	return found;
++}
++
++static int greeny_is_dir (const char *path)
++{
++	struct stat st;
++	return stat (path, &st) == 0 && S_ISDIR (st.st_mode);
++}
++
++/* 1 when the name has one of the words (in lower case, separated by '|') */
++static int greeny_name_has (const char *name, const char *words)
++{
++	char low[128], word[32];
++	size_t i, n;
++
++	for (i = 0; name[i] && i < sizeof (low) - 1; i++)
++		low[i] = (char)tolower ((unsigned char)name[i]);
++	low[i] = 0;
++	while (*words)
++	{
++		n = strcspn (words, "|");
++		if (n < sizeof (word))
++		{
++			memcpy (word, words, n);
++			word[n] = 0;
++			if (strstr (low, word))
++				return 1;
++		}
++		words += n + (words[n] == '|');
++	}
++	return 0;
++}
++
++/* 1 when there is a program in the folder: its data belongs to that program, so it is left alone. */
++static int greeny_has_nro (const char *dir)
++{
++	struct dirent *d;
++	DIR *list = opendir (dir);
++	int found = 0;
++
++	while (list && !found && (d = readdir (list)) != NULL)
++	{
++		size_t n = strlen (d->d_name);
++		found = n > 4 && !strcasecmp (d->d_name + n - 4, ".nro");
++	}
++	if (list)
++		closedir (list);
++	return found;
++}
++
++/* Looks for the folder that has the right pak0.pak, `depth` folders down at most. */
++static int greeny_look (const char *dir, const char *entry, const char *words, int depth, char *out, size_t size)
++{
++	char path[512];
++	struct dirent *d;
++	DIR *list;
++	int found = 0;
++
++	snprintf (path, sizeof (path), "%s/pak0.pak", dir);
++	if (greeny_pak_has (path, entry))
++	{
++		snprintf (out, size, "%s", dir);
++		return 1;
++	}
++	if (depth <= 0 || !(list = opendir (dir)))
++		return 0;
++	while (!found && (d = readdir (list)) != NULL)
++	{
++		if (d->d_name[0] == '.' || (words && !greeny_name_has (d->d_name, words)))
++			continue;
++		snprintf (path, sizeof (path), "%s/%s", dir, d->d_name);
++		if (greeny_is_dir (path) && !greeny_has_nro (path))
++			found = greeny_look (path, entry, NULL, depth - 1, out, size);
++	}
++	closedir (list);
++	return found;
++}
++
++/*
++ * 1 when `home`/pak0.pak is there and is the right one (it has `entry` inside), after moving it from wherever it was.
++ * `words`: what the folders next to the port may be called. `extra`: other files and folders that go with it, ended
++ * with NULL.
++ */
++static int greeny_data_find (const char *home, const char *entry, const char *words, const char *const *extra)
++{
++	static const char *const places[] = {".", ".."};	/* the folder of the port and /switch */
++	char from[512], a[600], b[600];
++	size_t i, n;
++	int k;
++
++	snprintf (a, sizeof (a), "%s/pak0.pak", home);
++	if (greeny_pak_has (a, entry))
++		return 1;
++	for (i = 0; i < sizeof (places) / sizeof (places[0]); i++)
++	{
++		if (!greeny_look (places[i], entry, i ? words : NULL, 3, from, sizeof (from)))
++			continue;
++		mkdir (home, 0777);
++		snprintf (a, sizeof (a), "%s/pak0.pak", home);
++		if (access (a, F_OK) == 0)	/* a pak0.pak that is not from this game */
++		{
++			snprintf (b, sizeof (b), "%s/pak0.old", home);
++			remove (b);
++			rename (a, b);
++		}
++		for (k = 0; k < 10; k++)
++		{
++			snprintf (a, sizeof (a), "%s/pak%d.pak", from, k);
++			snprintf (b, sizeof (b), "%s/pak%d.pak", home, k);
++			if (access (a, F_OK) == 0 && access (b, F_OK) != 0)
++				rename (a, b);
++		}
++		for (n = 0; extra && extra[n]; n++)
++		{
++			snprintf (a, sizeof (a), "%s/%s", from, extra[n]);
++			snprintf (b, sizeof (b), "%s/%s", home, extra[n]);
++			if (access (a, F_OK) == 0 && access (b, F_OK) != 0)
++				rename (a, b);
++		}
++		snprintf (a, sizeof (a), "%s/pak0.pak", home);
++		return greeny_pak_has (a, entry);
++	}
++	return 0;
++}
++
++/* Shows the text (in Spanish when the console is in Spanish) until + is pressed. */
++static void greeny_say (const char *en, const char *es)
++{
++	u64 code = 0;
++	PadState pad;
++
++	if (R_SUCCEEDED (setInitialize ()))
++	{
++		setGetSystemLanguage (&code);
++		setExit ();
++	}
++	padConfigureInput (1, HidNpadStyleSet_NpadStandard);
++	padInitializeDefault (&pad);
++	consoleInit (NULL);
++	fputs (!strncmp ((const char *)&code, "es", 2) ? es : en, stdout);
++	while (appletMainLoop ())
++	{
++		padUpdate (&pad);
++		if (padGetButtonsDown (&pad) & HidNpadButton_Plus)
++			break;
++		consoleUpdate (NULL);
++	}
++	consoleExit (NULL);
++}
++
++#endif
 diff --git a/src/server/header/greeny_q2.h b/src/server/header/greeny_q2.h
 new file mode 100644
 index 0000000..fb0629c
