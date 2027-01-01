@@ -1,71 +1,118 @@
-# Greeny ports
+<div align="center">
 
-Switch ports of PC decompilations and remakes, with **[Greeny](https://github.com/JhondyDario/Greeny)
-achievements**: pop-ups while you play, the Greeny app, your profile and the website.
+<img src="https://raw.githubusercontent.com/JhondyDario/Greeny/main/web/img/logo.png" alt="Greeny" width="320">
 
-Each folder is a small patch on top of the original project (pinned to a fixed commit) that adds
-[`greeny.h`](https://github.com/JhondyDario/Greeny/tree/main/sdk) and one file that tells Greeny what
-happens in the game. Nothing else changes. No game data is included in this repository.
+**15 classic games on your Nintendo Switch, with achievements.**<br>
+527 achievements that pop up while you play, in the Greeny app and on your profile.
 
-| Port | Game | Original project | Needs | Achievements |
-|---|---|---|---|---|
-| [`sm64`](sm64) | Super Mario 64 | [sm64pc/sm64ex](https://github.com/sm64pc/sm64ex), Greeny fork: [greeny-sm64](https://github.com/JhondyDario/greeny-sm64) | Your own ROM (USA) | 46 |
-| [`zelda3`](zelda3) | The Legend of Zelda: A Link to the Past | [snesrev/zelda3](https://github.com/snesrev/zelda3) | Your own ROM (USA) | 31 |
-| [`sm`](sm) | Super Metroid | [snesrev/sm](https://github.com/snesrev/sm) | Your own ROM (Japan/USA) | 33 |
-| [`cavestory`](cavestory) | Cave Story | [nxengine/nxengine-evo](https://github.com/nxengine/nxengine-evo) | Nothing (freeware) | 31 |
-| [`mania`](mania) | Sonic Mania | [RSDKModding/Sonic-Mania-Decompilation](https://github.com/RSDKModding/Sonic-Mania-Decompilation) | `Data.rsdk` from your own copy | 32 |
-| [`celeste`](celeste) | Celeste Classic | [lemon32767/ccleste](https://github.com/lemon32767/ccleste) | Nothing (included) | 32 |
-| [`megamanx`](megamanx) | Mega Man X | [Thorhax/MegaManX-NX](https://github.com/Thorhax/MegaManX-NX), on [mstan/MegaManXSNESRecomp](https://github.com/mstan/MegaManXSNESRecomp) | Your own ROM (USA, Rev 1) | 31 |
-| [`perfectdark`](perfectdark) | Perfect Dark | [fgsfds/perfect_dark](https://github.com/fgsfdsfgs/perfect_dark) | Your own ROM (NTSC final) | 31 |
-| [`doom`](doom) | Doom | [WinterMute/chocolate-doom](https://github.com/WinterMute/chocolate-doom) (branch `switch-port`), on [Chocolate Doom](https://github.com/chocolate-doom/chocolate-doom) | `doom1.wad` (shareware, free) or your own `doom.wad` | 31 |
-| [`wolf3d`](wolf3d) | Wolfenstein 3D | [Thorhax/Wolf4SDL-NX-Modern](https://github.com/Thorhax/Wolf4SDL-NX-Modern), on Wolf4SDL | Nothing (shareware Episode 1 included) or your own copy | 36 |
-| [`quake`](quake) | Quake | [Thorhax/Quakespasm-NX-Modern](https://github.com/Thorhax/Quakespasm-NX-Modern), on QuakeSpasm | The free shareware version or your own copy | 37 |
-| [`quake2`](quake2) | Quake II | [Thorhax/Quake2-NX-Modern](https://github.com/Thorhax/Quake2-NX-Modern), on [Yamagi Quake II](https://github.com/yquake2/yquake2) | The free demo or your own copy | 40 |
-| [`tyrian`](tyrian) | Tyrian | [theflippedbit/opentyrian-nx](https://github.com/theflippedbit/opentyrian-nx), on [OpenTyrian](https://github.com/opentyrian/opentyrian) | Nothing (freeware) | 37 |
-| [`diablo`](diablo) | Diablo | [diasurgical/DevilutionX](https://github.com/diasurgical/DevilutionX) | `DIABDAT.MPQ` from your own copy | 40 |
-| [`smw`](smw) | Super Mario World | [snesrev/smw](https://github.com/snesrev/smw) | Your own ROM (USA) | 39 |
+[Download](https://github.com/JhondyDario/greeny-ports/releases/latest) ·
+[Greeny](https://github.com/JhondyDario/Greeny) ·
+[Documentation](https://jhondydario.github.io/Greeny/docs/en/) ·
+[Discord](https://discord.gg/4KU8C9bEHy)
 
-Super Mario 64's code lives in its fork, [greeny-sm64](https://github.com/JhondyDario/greeny-sm64); the builder here builds it too.
+<img src="https://raw.githubusercontent.com/JhondyDario/Greeny/main/docs/img/sm64_port_achievement.gif" alt="An achievement unlocking in the Super Mario 64 port" width="60%">
 
-## Ready to play, no building
+</div>
 
-From the [latest release](https://github.com/JhondyDario/greeny-ports/releases/latest):
+These are ports of PC decompilations and remakes made by other people. Each folder here is a small patch that adds
+Greeny to one of them. **No commercial game is included: you use your own copy.**
 
-- **Cave Story**: download `cavestory-greeny.zip`, extract it to `sdmc:/switch/` and play. It's freeware, everything is inside.
-- **Sonic Mania**: download `sonicmania-greeny.zip`, extract it to `sdmc:/switch/`, and copy the `Data.rsdk` file
-  from **your own** copy of the game (PC, or your own Switch copy) into `sdmc:/switch/sonicmania/`. Built without the
-  Plus content (Encore, Mighty, Ray), as the decompilation authors ask for public builds.
-- **Celeste Classic**: download `celeste-greeny.zip`, extract it to `sdmc:/switch/` and play. Everything is inside.
-- **Perfect Dark**: download `perfectdark-greeny.zip`, extract it to `sdmc:/switch/`, and put **your own** ROM
-  (NTSC final) in `sdmc:/switch/perfectdark/data/` named `pd.ntsc-final.z64`. The ROM is read when you play.
-- **Super Metroid**: download `sm-greeny.zip`, extract it to `sdmc:/switch/`, and put **your own** Super Metroid ROM
-  in `sdmc:/switch/sm/` named `sm.smc`. The port reads the game from that file; nothing from the game is included.
-- **Doom**: download `doom-greeny.zip`, extract it to `sdmc:/switch/`, and put `doom1.wad` (the free shareware
-  version) or **your own** `doom.wad` in `sdmc:/switch/doom/`, next to `doom.nro`. No game data is included.
-- **Wolfenstein 3D**: download `wolf3d-greeny.zip`, extract it to `sdmc:/switch/` and open `wolf3d.nro`: the shareware
-  Episode 1 is inside. With **your own** full copy, put its `.wl6` files in `sdmc:/switch/wolf3d/` and open
-  `wolf3d-full.nro` instead.
-- **Tyrian**: download `tyrian-greeny.zip`, extract it to `sdmc:/switch/` and play. It's freeware, everything is inside.
-- **Quake**: download `quake-greeny.zip` and extract it to `sdmc:/switch/`. Then add the game, one of these two:
-  - **Free (Episode 1)**: download `Quake (Shareware).zip` from
-    [this page](https://buildbot.libretro.com/assets/cores/Quake/), extract it and copy its `Quake` folder to `sdmc:/switch/`.
-  - **Your own copy**: on Steam, copy the folder `steamapps/common/Quake/Id1` (not the one inside `rerelease`) to
-    `sdmc:/switch/quake/`.
-- **Quake II**: download `quake2-greeny.zip` and extract it to `sdmc:/switch/`. Then add the game, one of these two:
-  - **Free (demo, 3 maps)**: download `Quake II (Demo).zip` from
-    [this page](https://buildbot.libretro.com/assets/cores/Quake%20II/), extract it and copy its `Q2demo` folder to `sdmc:/switch/`.
-  - **Your own copy**: on Steam, copy the folder `steamapps/common/Quake 2/baseq2` (not the one inside `rerelease`) to
-    `sdmc:/switch/quake2/`.
+## Before you start
 
-  Both ports find the game files by themselves and put them in their place the first time you open them. If something is
-  missing, they say what. The free versions don't have every level, so some achievements need the full game.
-- **Diablo**: download `diablo-greeny.zip`, extract it to `sdmc:/switch/`, and put the `DIABDAT.MPQ` of **your own** copy
-  in `sdmc:/switch/diablo/`. The shareware `spawn.mpq` also works, but it only has the first two floors.
+You need a Switch with Atmosphère and [Greeny](https://github.com/JhondyDario/Greeny/releases/latest) 1.0.3 or newer.
 
-Zelda, Super Mario 64, Super Mario World and Mega Man X need the builder below: their game graphics (or, for Mega Man X, the game's
-code) are made from your ROM on your PC.
+## Ready to play
 
-## Folders and file names (important)
+1. Download the zip and extract it to `sdmc:/switch/`.
+2. Add what the table says, inside `sdmc:/switch/`.
+3. Open the homebrew menu holding **R** while starting a game, and open the port.
+
+| Game | Download | What you add | Achievements |
+|---|---|---|--:|
+| Cave Story | [`cavestory-greeny.zip`](https://github.com/JhondyDario/greeny-ports/releases/latest/download/cavestory-greeny.zip) | Nothing, it's freeware | 31 |
+| Celeste Classic | [`celeste-greeny.zip`](https://github.com/JhondyDario/greeny-ports/releases/latest/download/celeste-greeny.zip) | Nothing | 32 |
+| Tyrian | [`tyrian-greeny.zip`](https://github.com/JhondyDario/greeny-ports/releases/latest/download/tyrian-greeny.zip) | Nothing, it's freeware | 37 |
+| Wolfenstein 3D | [`wolf3d-greeny.zip`](https://github.com/JhondyDario/greeny-ports/releases/latest/download/wolf3d-greeny.zip) | Nothing for Episode 1. Full game: your `.wl6` files in `wolf3d/`, then open `wolf3d-full.nro` | 36 |
+| Doom | [`doom-greeny.zip`](https://github.com/JhondyDario/greeny-ports/releases/latest/download/doom-greeny.zip) | `doom1.wad` (free shareware) or your own `doom.wad`, in `doom/` | 31 |
+| Quake | [`quake-greeny.zip`](https://github.com/JhondyDario/greeny-ports/releases/latest/download/quake-greeny.zip) | The free version or your own copy ([how](#quake-and-quake-ii)) | 37 |
+| Quake II | [`quake2-greeny.zip`](https://github.com/JhondyDario/greeny-ports/releases/latest/download/quake2-greeny.zip) | The free demo or your own copy ([how](#quake-and-quake-ii)) | 40 |
+| Sonic Mania | [`sonicmania-greeny.zip`](https://github.com/JhondyDario/greeny-ports/releases/latest/download/sonicmania-greeny.zip) | `Data.rsdk` from your own copy, in `sonicmania/` | 32 |
+| Diablo | [`diablo-greeny.zip`](https://github.com/JhondyDario/greeny-ports/releases/latest/download/diablo-greeny.zip) | `DIABDAT.MPQ` from your own copy, in `diablo/` | 40 |
+| Super Metroid | [`sm-greeny.zip`](https://github.com/JhondyDario/greeny-ports/releases/latest/download/sm-greeny.zip) | Your own ROM (Japan/USA), as `sm/sm.smc` | 33 |
+| Perfect Dark | [`perfectdark-greeny.zip`](https://github.com/JhondyDario/greeny-ports/releases/latest/download/perfectdark-greeny.zip) | Your own ROM (NTSC final), as `perfectdark/data/pd.ntsc-final.z64` | 31 |
+
+- **Quake and Quake II:** the free versions don't have every level, so some achievements need the full game.
+- **Diablo:** the free `spawn.mpq` works too, but it only has the first two floors.
+- **Sonic Mania** is built without the Plus content (Encore, Mighty, Ray), as the decompilation authors ask for public builds.
+
+### Quake and Quake II
+
+| | Free version | Your own copy on Steam |
+|---|---|---|
+| **Quake** | `Quake (Shareware).zip` from [this page](https://buildbot.libretro.com/assets/cores/Quake/). Copy its `Quake` folder to `sdmc:/switch/`. | Copy `steamapps/common/Quake/Id1` to `sdmc:/switch/quake/`. |
+| **Quake II** | `Quake II (Demo).zip` from [this page](https://buildbot.libretro.com/assets/cores/Quake%20II/). Copy its `Q2demo` folder to `sdmc:/switch/`. | Copy `steamapps/common/Quake 2/baseq2` to `sdmc:/switch/quake2/`. |
+
+On Steam, don't use the folder inside `rerelease`. The ports put the files in their place the first time you open them,
+and they say what is missing.
+
+## Build it with your ROM
+
+These four are made on your PC, because part of the game comes from your ROM:
+
+| Game | What you need | Achievements |
+|---|---|--:|
+| Super Mario 64 | Your own ROM (USA) | 46 |
+| Super Mario World | Your own ROM (USA) | 39 |
+| The Legend of Zelda: A Link to the Past | Your own ROM (USA) | 31 |
+| Mega Man X | Your own ROM (USA, Rev 1) | 31 |
+
+**On Windows:**
+
+1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and open it once.
+2. Download this repository and double-click **`builder/Build port.bat`**.
+3. Pick the port. If it needs a ROM, pick **your own**: it is checked (SHA-1) and never uploaded.
+4. The first build downloads ~1 GB of tools and takes 10 to 20 minutes.
+5. Copy the folder it makes to `sdmc:/switch/` and open the `.nro` holding **R** while starting a game.
+
+<details>
+<summary><b>On Linux or macOS</b></summary>
+
+```bash
+git clone https://github.com/snesrev/zelda3 && cd zelda3 && git checkout 45a149d8b4bb8098f53d1009f76e76e7d8b79bbf && cd ..
+mkdir -p in out && cp /path/to/your/zelda3.sfc in/rom.sfc
+docker run --rm -v "$PWD/zelda3:/src" -v "$PWD/greeny-ports:/greeny" -v "$PWD/in:/in" -v "$PWD/out:/out" \
+  devkitpro/devkita64 bash /greeny/zelda3/build.sh
+```
+
+Same for `sm` (snesrev/sm at `578f90b3cc49557bb70060ad033bb90b8cf8ac50`), `cavestory`
+(nxengine/nxengine-evo at `decfe2406e5b640153d0b77d34fc2d5c486ea433`) and `mania`
+(RSDKModding/Sonic-Mania-Decompilation at `9dc699428420d752af9767bdb13f585ee0881bc0`; its `build.sh` fetches the
+RSDKv5 engine at the commit the project pins, and needs no game files) and `celeste` (lemon32767/ccleste at
+`261d96f15af430b8111abc7a5250229246654f52`) and `perfectdark` (fgsfdsfgs/perfect_dark
+at `a4b58e6dd14d5842d588e9841efa8bceb8b86fc3`, no ROM needed to build) and `megamanx` (Thorhax/MegaManX-NX at
+`442fae640cecd9ee5a5a7adaab46245248c0f5da`; its `build.sh` fetches the submodules at the pinned commits, installs
+Rust for the project's analyzer, and translates the game to C from `in/rom.sfc`) and `smw` (snesrev/smw at
+`3697aa82d4ca2428f735bab57605112bc7f1a6e6`, with your ROM as `in/rom.sfc`).
+
+These need no game files to build: `wolf3d` (Thorhax/Wolf4SDL-NX-Modern at `5c92012552be5c3939dea530386f407be9c1642e`),
+`quake` (Thorhax/Quakespasm-NX-Modern at `0d0b39022c8b7689760018d5e24035081f62023f`), `quake2`
+(Thorhax/Quake2-NX-Modern at `b8e06c9a46798aba621bfa347c73bff6685bf9dc`), `tyrian` (theflippedbit/opentyrian-nx at
+`b4198a9516ba534451a4f42b654a6a773d8e1d8c`) and `diablo` (diasurgical/DevilutionX at
+`7215ce74272650e14a5250b7ab42360d8629c010`; it downloads its libraries while building).
+
+</details>
+
+## Something doesn't work
+
+- **The port doesn't open from a HOME menu forwarder.** Keep the folder and file names as they are, without spaces or
+  parentheses. If you renamed or moved a port, delete its forwarder and create it again.
+- **Album stuck loading while a port is open?** That's Atmosphère, not Greeny: the Album button opens the homebrew
+  menu, which can't load while another homebrew is running on top of a game. Hold **R** while tapping the Album to see
+  your photos, or close the port first.
+- **Anything else:** tell us on [Discord](https://discord.gg/4KU8C9bEHy).
+
+<details>
+<summary><b>Where every file goes</b></summary>
 
 Every port goes in **its own folder** inside `sdmc:/switch/`, with its files next to the `.nro`, and the `.nro` name
 has **no spaces or parentheses**:
@@ -92,11 +139,17 @@ Some HOME menu forwarders (like Sphaira's) cut the path at the first space, so a
 never starts. The ports also look for their files in their own folder, which a forwarder doesn't set for them.
 If you rename or move a port, delete its forwarder and create it again.
 
-**Album stuck loading while a port is open?** That's Atmosphère, not Greeny: the Album button opens the homebrew
-menu, which can't load while another homebrew is running on top of a game. Hold **R** while tapping the Album to see
-your photos, or close the port first.
+</details>
 
-**For new ports:** keep this rule (a lowercase folder and `.nro` with the same name, no spaces), go to the `.nro`'s
+## For developers
+
+Add achievements to your own port with one C file, [`greeny.h`](https://github.com/JhondyDario/Greeny/blob/main/sdk/greeny.h)
+(MIT): [Greeny SDK](https://github.com/JhondyDario/Greeny/tree/main/sdk).
+
+<details>
+<summary><b>Rules for a new port in this repository</b></summary>
+
+Use a lowercase folder and `.nro` with the same name, without spaces. Go to the `.nro`'s
 folder at startup (`chdir` to the folder of `argv[0]`), ignore extra `.nro` arguments, and if the game data lives in
 the `.nro`'s romfs, mount it by hand when `romfsInit()` fails (see `cavestory/greeny.patch`).
 
@@ -108,42 +161,32 @@ the triggers and **+** to open the menu. Three things break them on Switch and n
 - SDL always lists eight controllers, connected or not, and doesn't report the first movement of each stick (see
   `quake2/greeny.patch`).
 
-## Build it (Windows)
+</details>
 
-1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and open it once.
-2. Download this repository and double-click **`builder/Build port.bat`**.
-3. Pick the port. If it needs a ROM, pick **your own**: it is checked (SHA-1) and never uploaded.
-4. The first build downloads ~1 GB of tools and takes 10 to 20 minutes.
-5. Copy the folder it makes to `sdmc:/switch/` and open the `.nro` holding **R** while starting a game.
+## Original projects
 
-You need Greeny 1.0.3 or newer on the console.
+All the credit for the ports goes to their authors.
 
-## Build it (Linux / macOS)
+| Folder | Game | Original project |
+|---|---|---|
+| [`sm64`](sm64) | Super Mario 64 | [sm64pc/sm64ex](https://github.com/sm64pc/sm64ex), Greeny fork: [greeny-sm64](https://github.com/JhondyDario/greeny-sm64) |
+| [`zelda3`](zelda3) | The Legend of Zelda: A Link to the Past | [snesrev/zelda3](https://github.com/snesrev/zelda3) |
+| [`sm`](sm) | Super Metroid | [snesrev/sm](https://github.com/snesrev/sm) |
+| [`cavestory`](cavestory) | Cave Story | [nxengine/nxengine-evo](https://github.com/nxengine/nxengine-evo) |
+| [`mania`](mania) | Sonic Mania | [RSDKModding/Sonic-Mania-Decompilation](https://github.com/RSDKModding/Sonic-Mania-Decompilation) |
+| [`celeste`](celeste) | Celeste Classic | [lemon32767/ccleste](https://github.com/lemon32767/ccleste) |
+| [`megamanx`](megamanx) | Mega Man X | [Thorhax/MegaManX-NX](https://github.com/Thorhax/MegaManX-NX), on [mstan/MegaManXSNESRecomp](https://github.com/mstan/MegaManXSNESRecomp) |
+| [`perfectdark`](perfectdark) | Perfect Dark | [fgsfdsfgs/perfect_dark](https://github.com/fgsfdsfgs/perfect_dark) |
+| [`doom`](doom) | Doom | [WinterMute/chocolate-doom](https://github.com/WinterMute/chocolate-doom) (branch `switch-port`), on [Chocolate Doom](https://github.com/chocolate-doom/chocolate-doom) |
+| [`wolf3d`](wolf3d) | Wolfenstein 3D | [Thorhax/Wolf4SDL-NX-Modern](https://github.com/Thorhax/Wolf4SDL-NX-Modern), on Wolf4SDL |
+| [`quake`](quake) | Quake | [Thorhax/Quakespasm-NX-Modern](https://github.com/Thorhax/Quakespasm-NX-Modern), on QuakeSpasm |
+| [`quake2`](quake2) | Quake II | [Thorhax/Quake2-NX-Modern](https://github.com/Thorhax/Quake2-NX-Modern), on [Yamagi Quake II](https://github.com/yquake2/yquake2) |
+| [`tyrian`](tyrian) | Tyrian | [theflippedbit/opentyrian-nx](https://github.com/theflippedbit/opentyrian-nx), on [OpenTyrian](https://github.com/opentyrian/opentyrian) |
+| [`diablo`](diablo) | Diablo | [diasurgical/DevilutionX](https://github.com/diasurgical/DevilutionX) |
+| [`smw`](smw) | Super Mario World | [snesrev/smw](https://github.com/snesrev/smw) |
 
-```bash
-git clone https://github.com/snesrev/zelda3 && cd zelda3 && git checkout 45a149d8b4bb8098f53d1009f76e76e7d8b79bbf && cd ..
-mkdir -p in out && cp /path/to/your/zelda3.sfc in/rom.sfc
-docker run --rm -v "$PWD/zelda3:/src" -v "$PWD/greeny-ports:/greeny" -v "$PWD/in:/in" -v "$PWD/out:/out" \
-  devkitpro/devkita64 bash /greeny/zelda3/build.sh
-```
-
-Same for `sm` (snesrev/sm at `578f90b3cc49557bb70060ad033bb90b8cf8ac50`), `cavestory`
-(nxengine/nxengine-evo at `decfe2406e5b640153d0b77d34fc2d5c486ea433`) and `mania`
-(RSDKModding/Sonic-Mania-Decompilation at `9dc699428420d752af9767bdb13f585ee0881bc0`; its `build.sh` fetches the
-RSDKv5 engine at the commit the project pins, and needs no game files) and `celeste` (lemon32767/ccleste at
-`261d96f15af430b8111abc7a5250229246654f52`) and `perfectdark` (fgsfdsfgs/perfect_dark
-at `a4b58e6dd14d5842d588e9841efa8bceb8b86fc3`, no ROM needed to build) and `megamanx` (Thorhax/MegaManX-NX at
-`442fae640cecd9ee5a5a7adaab46245248c0f5da`; its `build.sh` fetches the submodules at the pinned commits, installs
-Rust for the project's analyzer, and translates the game to C from `in/rom.sfc`) and `smw` (snesrev/smw at
-`3697aa82d4ca2428f735bab57605112bc7f1a6e6`, with your ROM as `in/rom.sfc`).
-
-These need no game files to build: `wolf3d` (Thorhax/Wolf4SDL-NX-Modern at `5c92012552be5c3939dea530386f407be9c1642e`),
-`quake` (Thorhax/Quakespasm-NX-Modern at `0d0b39022c8b7689760018d5e24035081f62023f`), `quake2`
-(Thorhax/Quake2-NX-Modern at `b8e06c9a46798aba621bfa347c73bff6685bf9dc`), `tyrian` (theflippedbit/opentyrian-nx at
-`b4198a9516ba534451a4f42b654a6a773d8e1d8c`) and `diablo` (diasurgical/DevilutionX at
-`7215ce74272650e14a5250b7ab42360d8629c010`; it downloads its libraries while building).
-
-## Licenses
+<details>
+<summary><b>Licenses</b></summary>
 
 The patches follow the license of each original project (zelda3, sm and perfect_dark: MIT; NXEngine-evo: GPL-3.0;
 Sonic Mania and RSDKv5 decompilations: their own non-commercial license, see each project; Mega Man X Recompiled
@@ -153,3 +196,7 @@ license; Celeste Classic is by Maddy Thorson and Noel Berry, and all credit for 
 `greeny.h` and the `greeny_*` files are MIT. Cave Story is freeware by Studio Pixel; the English
 translation is by Aeon Genesis. Tyrian's data is freeware, released by its authors. The first episode of
 Wolfenstein 3D is id Software's shareware.
+
+</details>
+
+<sub>A fan project, not affiliated with or endorsed by Nintendo or the owners of these games. All trademarks belong to their owners.</sub>
